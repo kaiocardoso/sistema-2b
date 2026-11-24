@@ -48,6 +48,13 @@ export const TURNOS = [
     { n: 3, ini: 14, fim: 22 },
     { n: 4, ini: 22, fim: 24 }
 ];
+// Postos que não abrem 24 horas: turno único
+export const TURNOS_POSTO = {
+    "POSTO CARIPARE": [{ n: 1, ini: 6, fim: 20, unico: true }],
+    "GOMES SERPA": [{ n: 1, ini: 6, fim: 20, unico: true }],
+    "POSTO FLEX": [{ n: 1, ini: 6, fim: 22, unico: true }]
+};
+export const turnosDo = (posto) => TURNOS_POSTO[posto] || TURNOS;
 
 // Evolução do estoque começa neste dia (quando todos os postos já usavam o sistema)
 export const INICIO_EVOLUCAO = "2026-11-03";

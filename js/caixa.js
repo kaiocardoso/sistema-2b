@@ -1,5 +1,5 @@
 // Tela do caixa / pista: encerrantes e fechamento de turno
-import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade, HORA_VIRADA_DO_DIA, diaDasVendasPelaHora, TURNOS } from "./config.js";
+import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade, HORA_VIRADA_DO_DIA, diaDasVendasPelaHora, turnosDo } from "./config.js";
 import { estado, salvarPosto, escutarDados, buscarHistorico, analisarHistorico, registrarLog, buscarDescargasCaixa } from "./dados.js";
 import { $, esc, num, temValor, agoraFormatado, aviso, comEspera, hojeISO, dataBR, diaDaSemana } from "./util.js";
 import { icone } from "./icones.js";
@@ -32,10 +32,10 @@ export function abrirCaixa() {
 let cargasPosto = [], relogioCargas = null, erroCargas = false;
 const H = 3600000;
 const meiaNoite = (ms, dias = 0) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + dias).getTime(); };
-const nomeTurno = (t) => `Turno ${t.n} · ${String(t.ini).padStart(2, '0')}h às ${String(t.fim % 24).padStart(2, '0')}h`;
+const nomeTurno = (t) => `${t.unico ? 'Turno único' : 'Turno ' + t.n} · ${String(t.ini).padStart(2, '0')}h às ${String(t.fim % 24).padStart(2, '0')}h`;
 // Janela do turno: a mais recente que já terminou (ou termina em até 2 horas)
 function janelaTurno(n, ref) {
-    const t = TURNOS.find(x => x.n === n) || TURNOS[0];
+    const T = turnosDo(estado.postoAtivo), t = T.find(x => x.n === n) || T[0];
     const cands = [-2, -1, 0, 1].map(d => { const base = meiaNoite(ref, d); return { ini: base + t.ini * H, fim: base + t.fim * H }; });
     const passados = cands.filter(c => c.fim <= ref + 2 * H);
     return passados.length ? passados.at(-1) : cands.sort((a, b) => Math.abs(ref - a.fim) - Math.abs(ref - b.fim))[0];
@@ -43,7 +43,8 @@ function janelaTurno(n, ref) {
 // Turno que está sendo fechado: o que contém "uma hora atrás" (fecha no fim do turno, um pouco antes ou depois)
 function turnoProvavel(ref) {
     const h = new Date(ref - H).getHours();
-    return (TURNOS.find(t => h >= t.ini && h < t.fim) || TURNOS[0]).n;
+    const T = turnosDo(estado.postoAtivo);
+    return (T.find(t => h >= t.ini && h < t.fim) || T[0]).n;
 }
 const msDe = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; };
 
@@ -57,7 +58,7 @@ async function carregarCargasTurno() {
 
 function prepararTurno(n = null, ref = Date.now()) {
     const sel = $('turno-fechamento');
-    sel.innerHTML = TURNOS.map(t => `<option value="${t.n}">${nomeTurno(t)}</option>`).join('');
+    sel.innerHTML = turnosDo(estado.postoAtivo).map(t => `<option value="${t.n}">${nomeTurno(t)}</option>`).join('');
     sel.value = String(n || turnoProvavel(ref));
     sel.onchange = () => atualizarDescargas(true);
 }
@@ -347,7 +348,7 @@ async function salvarPlanilha(e) {
     const valores = {};
     let txt = corrigindo ? `✏️ *CORREÇÃO do fechamento das ${horaDe(corrigindo.ts)}*\n` : '';
     const turno = Number($('turno-fechamento').value) || null;
-    txt += `📊 *FECHAMENTO - 2B*\n🏢 Posto: ${posto}\n🕒 Horário: ${new Date().toLocaleString('pt-BR')}\n${turno ? `🔄 ${nomeTurno(TURNOS.find(t => t.n === turno))}\n` : ''}📅 Vendas do dia: ${dataBR(diaVendas)}\n👤 Responsável: ${responsavel}\n\n`;
+    txt += `📊 *FECHAMENTO - 2B*\n🏢 Posto: ${posto}\n🕒 Horário: ${new Date().toLocaleString('pt-BR')}\n${turno ? `🔄 ${nomeTurno(turnosDo(posto).find(t => t.n === turno) || turnosDo(posto)[0])}\n` : ''}📅 Vendas do dia: ${dataBR(diaVendas)}\n👤 Responsável: ${responsavel}\n\n`;
 
     produtos.forEach(p => {
         const s = (t) => $(`${p}-${t}`).value;
