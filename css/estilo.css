@@ -823,3 +823,9 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 #cargas-mais-recebidas { width: 100%; margin-top: 4px; }
 .dica-alerta { color: var(--vermelho-escuro); }
 .campo-turno { margin-bottom: 12px; }
+.botoes-estoque .botao-ajuste { grid-column: 1 / -1; color: var(--roxo, #6B4FBB) !important; }
+.ajuste-linhas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 480px) { .ajuste-linhas { grid-template-columns: 1fr; } }
+.ajuste-linha small { font-weight: 600; color: var(--texto-2); }
+.janela-ajuste { border-top-color: #6B4FBB; }
+.janela-ajuste h2 { color: #4B3590; }

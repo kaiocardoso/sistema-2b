@@ -204,6 +204,26 @@ export async function anularLancamento(posto, ts, reg, motivo) {
     }
 }
 
+// ---------- Ajuste de estoque (só administrador) ----------
+// Vale como novo ponto de partida: o próximo fechamento do caixa começa deste valor.
+export async function ajustarEstoque(posto, novos, motivo, dataFormatada) {
+    const { evento: _e, substitui: _s, substituiData: _d, ...anterior } = estado.dados[posto] || {};
+    const valores = { ...(anterior.valores || {}) };
+    Object.entries(novos).forEach(([p, r]) => { valores[p] = { ...(valores[p] || {}), regua: String(r) }; });
+    const quem = { enviadoPor: auth.currentUser.email, enviadoPorNome: estado.perfil.nome };
+    await set(ref(db, `${CAMINHO.dados}/${posto}`), { ...anterior, valores, dataFormatada, tipoEnvio: 'Ajuste do administrador', ...quem });
+    await set(ref(db, `${CAMINHO.historico}/${posto}/${Date.now()}`), {
+        evento: 'ajuste', tipoEnvio: 'Ajuste do administrador', dataFormatada, motivo: String(motivo).slice(0, 300),
+        valores: Object.fromEntries(Object.entries(novos).map(([p, r]) => [p, { regua: String(r) }])), ...quem
+    });
+}
+
+// Ajustes do administrador no histórico (os anulados ficam de fora)
+export function ajustesDoHistorico(hist) {
+    const { anulados } = analisarHistorico(hist);
+    return Object.entries(hist || {}).filter(([ts, r]) => /^[0-9]+$/.test(ts) && r?.evento === 'ajuste' && !anulados.has(ts)).map(([ts, reg]) => ({ ts, reg }));
+}
+
 // ---------- Aferições dos bicos ----------
 export async function salvarAfericao(posto, dados) {
     await set(push(ref(db, `${CAMINHO.afericoes}/${posto}`)), {

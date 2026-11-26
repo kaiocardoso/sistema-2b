@@ -1,6 +1,6 @@
 // Tela do caixa / pista: encerrantes e fechamento de turno
 import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade, HORA_VIRADA_DO_DIA, diaDasVendasPelaHora, turnosDo } from "./config.js";
-import { estado, salvarPosto, escutarDados, buscarHistorico, analisarHistorico, registrarLog, buscarDescargasCaixa } from "./dados.js";
+import { estado, salvarPosto, escutarDados, buscarHistorico, analisarHistorico, registrarLog, buscarDescargasCaixa, ajustesDoHistorico } from "./dados.js";
 import { $, esc, num, temValor, agoraFormatado, aviso, comEspera, hojeISO, dataBR, diaDaSemana } from "./util.js";
 import { icone } from "./icones.js";
 import { abrirSecao } from "./secoes.js";
@@ -255,12 +255,15 @@ async function carregarUltimoFechamento() {
     const caixa = $('ultimo-fechamento');
     try {
         const fim = Date.now(), inicio = fim - 7 * 86400000;   // últimos 7 dias
-        const { validos } = analisarHistorico(await buscarHistorico(estado.postoAtivo, inicio, fim));
+        const hist = await buscarHistorico(estado.postoAtivo, inicio, fim);
+        const { validos } = analisarHistorico(hist);
         validos.sort((a, b) => a.ts - b.ts);
         const ultimo = validos.at(-1) || null;
         ultimoFechamento = ultimo && Number(ultimo.ts) >= fim - 30 * 3600 * 1000 ? ultimo : null;   // editar: só das últimas 30 horas
+        // régua de cada produto: último fechamento ou ajuste do administrador (o que for mais recente)
         reguaFechamento = {};
-        validos.forEach(({ reg }) => Object.entries(reg.valores || {}).forEach(([p, v]) => { if (temValor(v?.regua)) reguaFechamento[p] = v.regua; }));
+        [...validos, ...ajustesDoHistorico(hist)].sort((a, b) => a.ts - b.ts)
+            .forEach(({ reg }) => Object.entries(reg.valores || {}).forEach(([p, v]) => { if (temValor(v?.regua)) reguaFechamento[p] = v.regua; }));
     } catch (e) {
         console.error(e);
         ultimoFechamento = null;

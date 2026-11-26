@@ -3,6 +3,7 @@ import { configPostos, bicosPostos, rotulosProdutos, getProdutosPermitidos, slug
 import { esc, num, temValor } from "./util.js";
 import { icone } from "./icones.js";
 import { estaAberta } from "./secoes.js";
+import { estado } from "./dados.js";
 
 export const nivelDe = (pct) => pct < 15 ? 'baixo' : pct < 30 ? 'medio' : 'ok';
 
@@ -71,6 +72,7 @@ export function cardPosto(posto, info, { comEncerrantesAbertos = false } = {}) {
         ${info ? `<div class="tanques">${tanques}</div>` : `<div class="posto-sem-envio">${icone('tanque')}<span>Este posto ainda não enviou nenhum lançamento.</span></div>`}
         ${encerrantes}
         ${info ? `<div class="botoes-estoque"><button type="button" class="botao-historico-estoque" data-estoque-posto="${esc(posto)}">${icone('grafico')} Histórico do estoque</button>
-            <button type="button" class="botao-historico-estoque botao-evolucao" data-evolucao-posto="${esc(posto)}">${icone('tanque')} Evolução do estoque</button></div>` : ''}
+            <button type="button" class="botao-historico-estoque botao-evolucao" data-evolucao-posto="${esc(posto)}">${icone('tanque')} Evolução do estoque</button>
+            ${estado.perfil?.papel === 'admin' ? `<button type="button" class="botao-historico-estoque botao-ajuste" data-ajuste-posto="${esc(posto)}">${icone('lapis')} Ajustar estoque</button>` : ''}</div>` : ''}
     </article>`;
 }

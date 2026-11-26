@@ -15,6 +15,7 @@ import { abrirHistoricoEstoque } from "./historico-estoque.js";
 import { abrirRelatorio } from "./relatorio.js";
 import { ativarAcoesOcorrencia, carregarManutencaoGestor } from "./manutencao.js";
 import { ativarCargas } from "./cargas.js";
+import { abrirAjuste } from "./ajuste.js";
 import { abrirEvolucao, carregarEvolucaoGestor, abrirRelatorioEvolucao } from "./evolucao.js";
 import { $, aviso, comEspera, saudacao, dataPorExtenso } from "./util.js";
 
@@ -139,6 +140,8 @@ async function sair() {
 document.addEventListener('click', (e) => {
     const estoque = e.target.closest('[data-estoque-posto]');
     if (estoque) return abrirHistoricoEstoque(estoque.dataset.estoquePosto);
+    const aj = e.target.closest('[data-ajuste-posto]');
+    if (aj) return abrirAjuste(aj.dataset.ajustePosto);
     const evo = e.target.closest('[data-evolucao-posto]');
     if (evo) return abrirEvolucao(evo.dataset.evolucaoPosto);
     const alvo = e.target.closest('[data-acao]');

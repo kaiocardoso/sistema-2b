@@ -24,7 +24,7 @@ async function leiturasEstoque(posto, inicio, fim) {
         const valores = {};
         Object.entries(r.valores || {}).forEach(([p, v]) => { if (temValor(v?.regua)) valores[p] = Number(v.regua); });
         if (!Object.keys(valores).length) return;
-        const tipo = r.evento === 'correcao' ? 'Correção' : (r.evento === 'atualizacao' || /Atualiza/.test(r.tipoEnvio || '')) ? 'Atualização do gerente' : 'Fechamento';
+        const tipo = r.evento === 'ajuste' ? 'Ajuste do administrador' : r.evento === 'correcao' ? 'Correção' : (r.evento === 'atualizacao' || /Atualiza/.test(r.tipoEnvio || '')) ? 'Atualização do gerente' : 'Fechamento';
         const nome = (r.evento === 'fechamento' || r.evento === 'correcao' || !r.evento) && r.responsavelFechamento ? r.responsavelFechamento : (r.enviadoPorNome || '');
         leituras.push({ ts: Number(ts), tipo, nome, valores });
     });

@@ -1,7 +1,7 @@
 // Evolução do estoque: estoque inicial + notas recebidas ± empréstimos − vendas = estoque esperado,
 // comparado com a régua dos fechamentos. Começa em INICIO_EVOLUCAO (quando todos os postos já usavam o sistema).
 import { configPostos, rotulosProdutos, getProdutosPermitidos, INICIO_EVOLUCAO, inicioEvolucao, TOLERANCIA_ESTOQUE, diaDasVendasPelaHora, unidade } from "./config.js";
-import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog } from "./dados.js";
+import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico } from "./dados.js";
 import { novoRascunhoCarga } from "./cargas.js";
 import { produtoPelaDescricao } from "./xml-cargas.js";
 import { esc, num, temValor, hojeISO, somarDias, dataBR, limitesDoDia, aviso, comEspera } from "./util.js";
@@ -38,30 +38,39 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
     const [hist, cargas] = await Promise.all([buscarHistorico(posto, inicioBusca, Math.min(fimBusca, Date.now() + 60000)), buscarCargas(posto, 300)]);
     const { validos } = analisarHistorico(hist);
     validos.sort((a, b) => a.ts - b.ts);
+    const ajustes = ajustesDoHistorico(hist).map(a => ({ ...a, dia: diaDe(a.ts) }));
 
     const dias = [];
     for (let d = isoIni; d <= isoFim; d = somarDias(d, 1)) dias.push(d);
     const R = {};   // produto -> resultado
     produtos.forEach(p => R[p] = { inicial: null, inicialDe: '', dias: {}, entradas: 0, notas: [], empEntrada: 0, empSaida: 0, devSemData: 0, vendas: 0, descargaCaixa: 0,
-        ultimaRegua: null, ultimaReguaTs: null, descargas: [], empItens: [], devSemDataItens: [], estranhos: [] });
+        ultimaRegua: null, ultimaReguaTs: null, descargas: [], empItens: [], devSemDataItens: [], estranhos: [], ajustes: [] });
     const D = (p, d) => R[p].dias[d] ||= { vendas: 0, entradas: 0, emp: 0, descarga: 0, regua: null, fechamentos: 0 };
     // régua impossível (negativa ou bem acima do tanque): fica fora da conta
     const reguaImpossivel = (p, v) => v < 0 || (configPostos[posto]?.[p] > 0 && v > configPostos[posto][p] * 1.5);
 
     // estoque inicial: régua do último fechamento antes do período; senão o "estoque inicial" do 1º fechamento
     produtos.forEach(p => {
-        const antes = validos.filter(v => v.dia < isoIni && temValor(v.reg?.valores?.[p]?.regua) && !reguaImpossivel(p, n(v.reg.valores[p].regua)));
-        if (antes.length) { const u = antes.at(-1); R[p].inicial = n(u.reg.valores[p].regua); R[p].inicialDe = `régua do fechamento de ${hora(u.ts)}`; return; }
+        const antes = [...validos.map(v => ({ ...v, aj: false })), ...ajustes.map(a => ({ ...a, aj: true }))].sort((a, b) => a.ts - b.ts)
+            .filter(v => v.dia < isoIni && temValor(v.reg?.valores?.[p]?.regua) && !reguaImpossivel(p, n(v.reg.valores[p].regua)));
+        if (antes.length) { const u = antes.at(-1); R[p].inicial = n(u.reg.valores[p].regua); R[p].inicialDe = `${u.aj ? 'ajuste do administrador' : 'régua do fechamento'} de ${hora(u.ts)}`; return; }
         const prim = validos.find(v => v.dia >= isoIni && v.dia <= isoFim && temValor(v.reg?.valores?.[p]?.inicial));
         if (prim) { R[p].inicial = n(prim.reg.valores[p].inicial); R[p].inicialDe = `estoque inicial do 1º fechamento (${hora(prim.ts)})`; }
     });
 
-    // vendas, descarga informada e régua do fim de cada dia (último fechamento do dia)
-    validos.forEach(({ ts, reg, dia }) => {
+    // vendas, descarga informada e régua do fim de cada dia (último fechamento ou ajuste do dia)
+    [...validos, ...ajustes.map(a => ({ ...a, ajuste: true }))].sort((a, b) => a.ts - b.ts).forEach(({ ts, reg, dia, ajuste }) => {
         if (dia < isoIni || dia > isoFim) return;
         produtos.forEach(p => {
             const v = reg.valores?.[p];
             if (!v) return;
+            if (ajuste) {
+                if (!temValor(v.regua)) return;
+                const x = D(p, dia), rg = n(v.regua);
+                R[p].ajustes.push({ dia, ts: Number(ts), valor: rg, motivo: reg.motivo || '' });
+                x.regua = rg; R[p].ultimaRegua = rg; R[p].ultimaReguaTs = Number(ts);
+                return;
+            }
             const x = D(p, dia);
             x.fechamentos++;
             x.vendas += n(v.vendido); R[p].vendas += n(v.vendido);
@@ -181,6 +190,7 @@ function conferir(ev) {
             if (Math.abs(a.difDia) > 300 && Math.abs(a.difDia + b.difDia) < 0.15 * Math.abs(a.difDia) && quieto(a) && quieto(b))
                 add('digitacao', a.d, `Régua do dia ${dataBR(a.d).slice(0, 5)} parece errada: ${sinal(a.difDia)} L e no dia seguinte ${sinal(b.difDia)} L, sem descarga. O total não muda.`);
         }
+        r.ajustes.forEach(a => add('ajuste', a.dia, `Ajuste do administrador em ${hora(a.ts)}: régua ${num(a.valor)} ${unidade(p)}${a.motivo ? ' (' + a.motivo + ')' : ''}.`));
         // 2) notas e empréstimos recebidos × descarga do caixa
         const ent = [...r.notas.map(x => ({ ...x, tipo: 'nota', ok: false })), ...r.empItens.map(x => ({ ...x, tipo: 'emp', ok: false }))];
         const desc = r.descargas.map(x => ({ ...x, ok: false }));
@@ -221,7 +231,7 @@ function conferir(ev) {
             add('semNota', c.dia, `Caixa registrou descarga de ${num(c.litros)} ${unidade(p)} em ${dataBR(c.dia).slice(0, 5)}, mas não há nota lançada.`, { posto: ev.posto, produto: p, litros: c.litros, novaData: dataHoraLocal(c.ts) });
         });
     });
-    const ordem = { semNota: 0, semDescarga: 1, quantidade: 2, data: 3, digitacao: 4, aguardando: 5, devolucao: 6 };
+    const ordem = { semNota: 0, semDescarga: 1, quantidade: 2, data: 3, digitacao: 4, aguardando: 5, devolucao: 6, ajuste: 7 };
     return pontos.sort((a, b) => (ordem[a.tipo] - ordem[b.tipo]) || a.dia.localeCompare(b.dia));
 }
 
@@ -232,9 +242,10 @@ export const TIPOS_PONTO = {
     data: { titulo: 'Data de chegada diferente', cor: 'amarelo', icone: 'relogio' },
     digitacao: { titulo: 'Possível erro de digitação', cor: 'amarelo', icone: 'lapis' },
     aguardando: { titulo: 'Aguardando fechamento', cor: 'cinza', icone: 'relogio' },
-    devolucao: { titulo: 'Devolução de empréstimo', cor: 'azul', icone: 'troca' }
+    devolucao: { titulo: 'Devolução de empréstimo', cor: 'azul', icone: 'troca' },
+    ajuste: { titulo: 'Ajuste de estoque', cor: 'azul', icone: 'lapis' }
 };
-const pontosQueImportam = (ev) => (ev.pontos || []).filter(x => !['aguardando', 'devolucao'].includes(x.tipo));
+const pontosQueImportam = (ev) => (ev.pontos || []).filter(x => !['aguardando', 'devolucao', 'ajuste'].includes(x.tipo));
 
 // Empréstimos ainda não quitados que envolvem o posto
 export function emprestimosAbertos(posto) {
