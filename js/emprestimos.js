@@ -105,6 +105,11 @@ export function desenharEmprestimosGerente() {
     $('gerente-pendentes').innerHTML = ids.map((id, i) => cartaoEmprestimo(id, estado.emprestimos[id], botoesPendente(id, false), i, animar)).join('')
         || '<div class="vazio-lista">Nenhum empréstimo pendente envolvendo o seu posto.</div>';
     resumo($('gerente-emp-qtd'), ids.length);
+    // quitados em que o posto aparece (emprestou ou recebeu), os mais recentes primeiro
+    const pagos = idsOrdenados().filter(id => { const e = estado.emprestimos[id]; return (e.origem === posto || e.destino === posto) && e.status === 'pago'; })
+        .sort((a, b) => (momentoQuitacao(estado.emprestimos[b]) - momentoQuitacao(estado.emprestimos[a])) || (b - a)).slice(0, 10);
+    $('gerente-pagos').innerHTML = pagos.map((id, i) => cartaoEmprestimo(id, estado.emprestimos[id], '', i, false)).join('')
+        || '<div class="vazio-lista">Nenhum empréstimo quitado envolvendo o seu posto.</div>';
 }
 
 export function ativarAcoesEmprestimo() {
