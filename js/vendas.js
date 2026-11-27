@@ -51,7 +51,7 @@ export async function vendasDoPosto(posto, isoInicio, isoFim) {
             D.produtos[p] = (D.produtos[p] || 0) + n;
             if (p !== 'arla_b') { litros += n; D.total += n; }
         });
-        D.fechamentos.push({ ts, litros, nome: reg.responsavelFechamento || reg.enviadoPorNome || '', correcao: reg.evento === 'correcao' });
+        D.fechamentos.push({ ts, reg, litros, nome: reg.responsavelFechamento || reg.enviadoPorNome || '', correcao: reg.evento === 'correcao' });
     });
     Object.values(porDia).forEach(D => D.fechamentos.sort((a, b) => a.ts - b.ts));
     return porDia;

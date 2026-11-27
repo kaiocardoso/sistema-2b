@@ -830,3 +830,4 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .janela-ajuste { border-top-color: #6B4FBB; }
 .janela-ajuste h2 { color: #4B3590; }
 .emp-quitado { color: var(--verde-escuro); font-size: .82rem; }
+.botao-excluir-fech { color: var(--vermelho-escuro) !important; padding: 2px 6px !important; margin-left: 6px; font-size: .8rem; }

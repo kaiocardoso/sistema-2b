@@ -1,7 +1,8 @@
 // Janela com o histórico de vendas de um posto (abre ao tocar no card do posto em "Vendas")
 import { rotulosProdutos, unidade } from "./config.js";
 import { vendasDoPosto } from "./vendas.js";
-import { esc, num, hojeISO, somarDias, dataBR, diaDaSemana } from "./util.js";
+import { estado, anularLancamento, registrarLog } from "./dados.js";
+import { esc, num, hojeISO, somarDias, dataBR, diaDaSemana, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
 import { icone } from "./icones.js";
 
 const hora = (ts) => new Date(Number(ts)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -33,6 +34,8 @@ export function abrirHistoricoPosto(posto) {
     document.addEventListener('keydown', tecla);
     fundo.addEventListener('click', (e) => {
         if (e.target === fundo || e.target.closest('[data-fechar]')) return fechar();
+        const exc = e.target.closest('[data-excluir-fech]');
+        if (exc) return excluirFechamento(fundo, posto, exc, () => carregar(fundo, posto, Number(select.value)));
         const col = e.target.closest('[data-hp-dia]');
         if (col) {
             const item = fundo.querySelector(`details[data-dia="${col.dataset.hpDia}"]`);
@@ -52,6 +55,8 @@ async function carregar(fundo, posto, n) {
     try { porDia = await vendasDoPosto(posto, inicio, fim); }
     catch (e) { console.error(e); caixa.innerHTML = '<div class="vazio-lista">Não foi possível carregar o histórico.</div>'; return; }
 
+    ultimos = porDia;
+    const admin = estado.perfil?.papel === 'admin';
     const dias = Array.from({ length: n }, (_, i) => somarDias(inicio, i));
     const totais = dias.map(d => porDia[d]?.total || 0);
     const soma = totais.reduce((a, b) => a + b, 0);
@@ -95,9 +100,31 @@ async function carregar(fundo, posto, n) {
                 </summary>
                 <div class="hp-dia-detalhe">
                     <div class="hp-bloco"><h5>Produtos</h5>${ordenar(D.produtos).map(([p, v]) => `<div class="registro-linha"><span>${rotulosProdutos[p]}</span><strong>${num(v)} ${unidade(p)}</strong></div>`).join('')}</div>
-                    <div class="hp-bloco"><h5>Fechamentos</h5>${D.fechamentos.map(f => `<div class="registro-linha"><span>${icone('relogio')} ${new Date(Number(f.ts)).toLocaleDateString('pt-BR').slice(0, 5)} às ${hora(f.ts)}${f.nome ? ' · ' + esc(f.nome) : ''}${f.correcao ? ' <span class="chip chip-azul">corrigido</span>' : ''}</span><strong>${num(f.litros)} L</strong></div>`).join('')}</div>
+                    <div class="hp-bloco"><h5>Fechamentos</h5>${D.fechamentos.map(f => `<div class="registro-linha"><span>${icone('relogio')} ${new Date(Number(f.ts)).toLocaleDateString('pt-BR').slice(0, 5)} às ${hora(f.ts)}${f.nome ? ' · ' + esc(f.nome) : ''}${f.correcao ? ' <span class="chip chip-azul">corrigido</span>' : ''}</span><strong>${num(f.litros)} L</strong>${admin ? `<button type="button" class="botao botao-texto botao-excluir-fech" data-excluir-fech="${f.ts}" data-dia="${d}">Excluir</button>` : ''}</div>`).join('')}</div>
                 </div>
             </details>`;
         }).join('')}</div>`;
     caixa.querySelectorAll('.grafico-dias').forEach(g => { g.scrollLeft = g.scrollWidth; });  // abre nos dias mais recentes
+}
+
+// ---------- Excluir fechamento (só administrador) ----------
+// O fechamento sai das vendas e do estoque; continua no "Histórico", riscado, com o motivo (auditoria).
+let ultimos = {};
+async function excluirFechamento(fundo, posto, botao, recarregar) {
+    if (estado.perfil?.papel !== 'admin') return;
+    const f = (ultimos[botao.dataset.dia]?.fechamentos || []).find(x => String(x.ts) === botao.dataset.excluirFech);
+    if (!f) return;
+    const quando = `${new Date(Number(f.ts)).toLocaleDateString('pt-BR')} às ${hora(f.ts)}`;
+    if (!await confirmar('Excluir fechamento', `${posto}: fechamento de ${quando}${f.nome ? ' (' + f.nome + ')' : ''}, ${num(f.litros)} L. Ele deixa de contar nas vendas e no estoque.`, 'Excluir', true)) return;
+    const motivo = await pedirTexto('Motivo', 'Por que este fechamento está sendo excluído?', 'Ex.: lançado em duplicidade');
+    if (motivo === null) return;
+    if (!motivo) return aviso('Escreva o motivo.', 'erro');
+    await comEspera(botao, async () => {
+        try {
+            await anularLancamento(posto, String(f.ts), f.reg, motivo);
+            registrarLog('lancamento_anulado', `Excluiu o fechamento de ${posto} de ${quando} (${num(f.litros)} L${f.nome ? ', ' + f.nome : ''}). Motivo: ${motivo}`);
+            aviso('Fechamento excluído.');
+            recarregar();
+        } catch (err) { console.error(err); aviso('Não foi possível excluir: ' + err.message, 'erro'); }
+    });
 }

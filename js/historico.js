@@ -88,7 +88,7 @@ function registro(info, ts, posto, analise, i = 0) {
             <div><h4 class="titulo-tanques">Tanques</h4>${tanques}</div>
             <div><h4 class="titulo-encerrantes">Encerrantes</h4>${bicos}</div>
         </div>
-        ${podeAnular ? `<div class="registro-acoes"><button type="button" class="botao botao-texto" data-anular="${ts}">Anular este lançamento</button></div>` : ''}
+        ${podeAnular ? `<div class="registro-acoes"><button type="button" class="botao botao-texto" data-anular="${ts}">Excluir este lançamento</button></div>` : ''}
     </div>`;
 }
 
