@@ -36,6 +36,15 @@ const idsOrdenados = () => Object.keys(estado.emprestimos).filter(id => /^[0-9]+
 
 const jaDesenhou = new Set();   // anima só na primeira vez
 
+// Dia e hora da quitação: a última devolução registrada (empréstimos quitados antes de 18/11 não têm o horário)
+const momentoQuitacao = (emp) => Math.max(0, ...Object.keys(emp.devolucoes || {}).map(Number).filter(Boolean));
+function quitadoEm(emp) {
+    const ts = momentoQuitacao(emp);
+    if (!ts) return '<br><small class="emp-quitado">Dia da quitação não registrado</small>';
+    const d = new Date(ts);
+    return `<br><b class="emp-quitado">Quitado em ${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b>`;
+}
+
 function cartaoEmprestimo(id, emp, acoes, i, animar) {
     const devolvido = Number(emp.devolvido) || 0;
     const volume = Number(emp.volume) || 0;
@@ -53,7 +62,7 @@ function cartaoEmprestimo(id, emp, acoes, i, animar) {
         <p class="emp-origem">${icone('troca')} Saiu do ${esc(emp.origem)} e foi para o ${esc(emp.destino)}</p>
         <div class="emp-progresso">
             <div class="barra"><div class="nivel-${pago ? 'ok' : 'azul'}" style="--pct:${pct}%"></div></div>
-            <p>${pago ? `${icone('check')} Quitado · ${num(volume)} L devolvidos`
+            <p>${pago ? `${icone('check')} Quitado · ${num(volume)} L devolvidos${quitadoEm(emp)}`
                       : `<strong>${num(devolvido)}</strong> de ${num(volume)} L devolvidos · <span class="falta">faltam ${num(volume - devolvido)} L</span>`}</p>
         </div>
         <div class="emp-rodape">
@@ -73,11 +82,15 @@ const resumo = (el, n) => { el.textContent = n ? `${n} pendente${n > 1 ? 's' : '
 export function desenharEmprestimosGestor() {
     const pend = [], pagos = [];
     const animar = !jaDesenhou.has('gestor');
-    idsOrdenados().forEach(id => {
+    const ids = idsOrdenados();
+    ids.forEach(id => {
         const emp = estado.emprestimos[id];
         if ((emp.status || 'pendente') === 'pendente') pend.push(cartaoEmprestimo(id, emp, botoesPendente(id, true), pend.length, animar));
-        else if (emp.status === 'pago' && pagos.length < 5) pagos.push(cartaoEmprestimo(id, emp, '', pagos.length, animar));
     });
+    // quitados: os mais recentemente quitados primeiro
+    ids.filter(id => estado.emprestimos[id].status === 'pago')
+        .sort((a, b) => (momentoQuitacao(estado.emprestimos[b]) - momentoQuitacao(estado.emprestimos[a])) || (b - a))
+        .slice(0, 5).forEach(id => pagos.push(cartaoEmprestimo(id, estado.emprestimos[id], '', pagos.length, animar)));
     if (pend.length || pagos.length) jaDesenhou.add('gestor');
     $('gestor-pendentes').innerHTML = pend.join('') || '<div class="vazio-lista">Nenhum empréstimo pendente.</div>';
     $('gestor-pagos').innerHTML = pagos.join('') || '<div class="vazio-lista">Nenhum empréstimo quitado ainda.</div>';
