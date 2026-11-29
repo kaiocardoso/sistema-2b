@@ -1,10 +1,10 @@
 // Evolução do estoque: estoque inicial + notas recebidas ± empréstimos − vendas = estoque esperado,
 // comparado com a régua dos fechamentos. Começa em INICIO_EVOLUCAO (quando todos os postos já usavam o sistema).
 import { configPostos, rotulosProdutos, getProdutosPermitidos, INICIO_EVOLUCAO, inicioEvolucao, TOLERANCIA_ESTOQUE, diaDasVendasPelaHora, unidade } from "./config.js";
-import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico } from "./dados.js";
-import { novoRascunhoCarga } from "./cargas.js";
+import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico, registrarDescarga } from "./dados.js";
+import { novoRascunhoCarga, recebidoPorProduto } from "./cargas.js";
 import { produtoPelaDescricao } from "./xml-cargas.js";
-import { esc, num, temValor, hojeISO, somarDias, dataBR, limitesDoDia, aviso, comEspera } from "./util.js";
+import { esc, num, temValor, hojeISO, somarDias, dataBR, limitesDoDia, aviso, comEspera, confirmar } from "./util.js";
 import { icone } from "./icones.js";
 
 const n = (v) => Number(v) || 0;
@@ -160,7 +160,7 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
         r.pct = r.diferenca === null || !r.disponivel ? null : r.diferenca / r.disponivel;
         r.ok = r.pct === null || Math.abs(r.pct) <= TOLERANCIA_ESTOQUE;
     });
-    const ev = { posto, isoIni, isoFim, produtos, R };
+    const ev = { posto, isoIni, isoFim, produtos, R, cargas };
     ev.pontos = conferir(ev);
     return ev;
 }
@@ -228,7 +228,7 @@ function conferir(ev) {
         desc.filter(c => !c.ok).forEach(c => {
             const i = devs.findIndex(d => perto(d.litros, c.litros));
             if (i >= 0) { add('devolucao', c.dia, `Descarga de ${num(c.litros)} L em ${dataBR(c.dia).slice(0, 5)} sem nota: provavelmente a ${devs[i].texto} (já está na conta).`); devs.splice(i, 1); return; }
-            add('semNota', c.dia, `Caixa registrou descarga de ${num(c.litros)} ${unidade(p)} em ${dataBR(c.dia).slice(0, 5)}, mas não há nota lançada.`, { posto: ev.posto, produto: p, litros: c.litros, novaData: dataHoraLocal(c.ts) });
+            add('semNota', c.dia, `Caixa registrou descarga de ${num(c.litros)} ${unidade(p)} em ${dataBR(c.dia).slice(0, 5)}, mas não há nota lançada.`, { posto: ev.posto, produto: p, litros: c.litros, novaData: dataHoraLocal(c.ts), ts: c.ts });
         });
     });
     const ordem = { semNota: 0, semDescarga: 1, quantidade: 2, data: 3, digitacao: 4, aguardando: 5, devolucao: 6, ajuste: 7 };
@@ -277,7 +277,8 @@ function quadroPontos(ev, comAcoes) {
     return `<details class="evo-pontos" ${pontosQueImportam(ev).length ? 'open' : ''}><summary>${icone('alerta')} <b>${pontosQueImportam(ev).length} ponto${pontosQueImportam(ev).length !== 1 ? 's' : ''} a conferir</b><span class="texto-suave"> · notas × descarga do caixa e digitação</span></summary>
         ${grupos.map(([t, l]) => `<div class="evo-grupo evo-grupo-${TIPOS_PONTO[t].cor}"><h5>${icone(TIPOS_PONTO[t].icone)} ${TIPOS_PONTO[t].titulo} · ${l.length}</h5><ul>${l.map(x => `<li><span><b>${esc(x.rot)}</b> · ${esc(x.texto)}</span>
             ${admin && x.tipo === 'data' && x.id ? `<button type="button" class="botao botao-claro botao-mini" data-ponto="data" data-id="${esc(x.id)}" data-desc="${esc(x.descId || '')}" data-nova="${x.novaData}">Usar ${dataBR(x.novaData.slice(0, 10)).slice(0, 5)}</button>` : ''}
-            ${admin && x.tipo === 'semNota' ? `<button type="button" class="botao botao-claro botao-mini" data-ponto="nota" data-produto="${x.produto}" data-litros="${x.litros}" data-nova="${x.novaData}">Lançar nota</button>` : ''}
+            ${admin && x.tipo === 'semNota' ? `<button type="button" class="botao botao-claro botao-mini" data-ponto="nota" data-produto="${x.produto}" data-litros="${x.litros}" data-nova="${x.novaData}">Lançar nota</button>
+                <button type="button" class="botao botao-sucesso botao-mini" data-ponto="vincular" data-produto="${x.produto}" data-litros="${x.litros}" data-ts="${x.ts}" data-dia="${x.dia}">Vincular nota</button>` : ''}
         </li>`).join('')}</ul></div>`).join('')}
     </details>`;
 }
@@ -354,6 +355,7 @@ export function abrirEvolucao(posto) {
     fundo.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-ponto]');
         if (!b || !ultimo) return;
+        if (b.dataset.ponto === 'vincular') return abrirVincular(posto, ultimo, b.dataset, carregar);
         if (b.dataset.ponto === 'nota') {
             fechar();
             novoRascunhoCarga({ posto, produto: b.dataset.produto, litros: Number(b.dataset.litros), dataRecebida: b.dataset.nova });
@@ -521,6 +523,59 @@ export function abrirRelatorioEvolucao(postoFixo = null) {
                 area.value = texto; area.classList.remove('oculto');
                 aviso(await copiar(texto) ? 'Texto copiado! É só colar.' : 'Selecione o texto abaixo e copie.');
             } catch (err) { console.error(err); aviso('Não foi possível gerar o relatório.', 'erro'); }
+        });
+    });
+}
+
+// ---------- Vincular uma nota já lançada a uma descarga que o caixa registrou à mão ----------
+// Registra a descarga na nota com a hora do fechamento (um minuto antes), sem lançar nota nova.
+// Como fica antes do fechamento, não entra de novo na descarga do caixa.
+function abrirVincular(posto, ev, dados, recarregar) {
+    const produto = dados.produto, litros = Number(dados.litros), ts = Number(dados.ts), dia = dados.dia;
+    const falta = (c) => { const r = recebidoPorProduto(c); return Object.fromEntries(Object.entries(c.itens || {}).map(([p, l]) => [p, Math.max(0, Number(l) - (r[p] || 0))])); };
+    // outras descargas sem nota do mesmo fechamento (ex.: nota com gasolina e diesel)
+    const mesmas = (ev.pontos || []).filter(x => x.tipo === 'semNota' && x.ts === ts);
+    const candidatas = (ev.cargas || []).filter(c => (c.status === 'a_caminho' || c.status === 'parcial') && falta(c)[produto] > 0)
+        .map(c => ({ c, f: falta(c), perto: Math.abs(falta(c)[produto] - litros) <= Math.max(60, litros * 0.02) }))
+        .sort((a, b) => (b.perto - a.perto) || String(b.c.dataEmissao).localeCompare(String(a.c.dataEmissao)));
+    const fundo = document.createElement('div');
+    fundo.className = 'janela-fundo';
+    fundo.innerHTML = `<div class="janela janela-carga" role="dialog" aria-modal="true">
+        <div class="janela-topo"><div><p class="saudacao-dia">Vincular nota</p><h2>${esc(posto)}</h2></div>
+            <button type="button" class="botao-fechar" data-v="fechar" aria-label="Fechar">&times;</button></div>
+        <p class="dica">O caixa registrou <b>${num(litros)} ${unidade(produto)} de ${rotulosProdutos[produto]}</b> no fechamento de ${hora(ts)}. Escolha a nota que chegou nessa descarga: ela fica como recebida nesse horário, sem lançar nota nova.</p>
+        <div class="vinc-lista">${candidatas.length ? candidatas.map(({ c, f, perto }) => `<button type="button" class="vinc-nota ${perto ? 'vinc-perto' : ''}" data-v="escolher" data-id="${esc(c.id)}">
+            <span><b>${c.numero ? 'NF ' + esc(c.numero) : 'Carga sem número'}</b> · ${esc(c.fornecedor)} · emitida em ${dataBR(c.dataEmissao)}${c.status === 'parcial' ? ' · <i>descarga parcial</i>' : ''}</span>
+            <small>${Object.entries(f).filter(([, l]) => l > 0).map(([p, l]) => `${rotulosProdutos[p]} ${num(l)} ${unidade(p)}`).join(' · ')}${c.transporte ? ' · ' + esc(c.transporte.slice(0, 60)) : ''}</small>
+            ${perto ? '<span class="chip chip-verde">mesma quantidade</span>' : ''}
+        </button>`).join('') : '<div class="vazio-lista">Nenhuma nota a caminho com este produto. Use "Lançar nota".</div>'}</div>
+        <div class="acoes"><button type="button" class="botao botao-claro" data-v="fechar">Voltar</button></div>
+    </div>`;
+    document.body.appendChild(fundo);
+    const fechar = () => fundo.remove();
+    fundo.addEventListener('click', async (e) => {
+        if (e.target === fundo || e.target.closest('[data-v="fechar"]')) return fechar();
+        const b = e.target.closest('[data-v="escolher"]');
+        if (!b) return;
+        const c = candidatas.find(x => x.c.id === b.dataset.id)?.c;
+        if (!c) return;
+        const f = falta(c);
+        // este produto + as outras descargas sem nota do mesmo fechamento que a nota também tem
+        const itens = {};
+        mesmas.filter(x => f[x.produto] > 0).forEach(x => { itens[x.produto] = Math.min(f[x.produto], (itens[x.produto] || 0) + x.litros); });
+        itens[produto] = itens[produto] || Math.min(f[produto], litros);
+        const completa = Object.entries(f).every(([p, l]) => l <= (itens[p] || 0));
+        const resumo = Object.entries(itens).map(([p, l]) => `${rotulosProdutos[p]} ${num(l)} ${unidade(p)}`).join(', ');
+        if (!await confirmar('Vincular nota', `${c.numero ? 'NF ' + c.numero : 'Carga'} (${c.fornecedor}) recebida no fechamento de ${hora(ts)}: ${resumo}.${completa ? '' : ' O restante da nota continua a caminho.'}`, 'Vincular')) return;
+        await comEspera(b, async () => {
+            try {
+                const data = dataHoraLocal(ts - 60000);
+                await registrarDescarga(posto, c, { data, responsavel: 'Vinculada pelo administrador', itens, obs: `Descarga registrada pelo caixa no fechamento de ${hora(ts)}` }, completa ? 'recebida' : 'parcial');
+                registrarLog('carga', `Vinculou a nota ${c.numero ? 'NF ' + c.numero + ' ' : ''}de ${posto} à descarga do caixa de ${hora(ts)}: ${resumo}`);
+                aviso('Nota vinculada à descarga.');
+                fechar();
+                recarregar();
+            } catch (err) { console.error(err); aviso('Não foi possível vincular: ' + err.message, 'erro'); }
         });
     });
 }

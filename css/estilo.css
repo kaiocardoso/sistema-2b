@@ -831,3 +831,8 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .janela-ajuste h2 { color: #4B3590; }
 .emp-quitado { color: var(--verde-escuro); font-size: .82rem; }
 .botao-excluir-fech { color: var(--vermelho-escuro) !important; padding: 2px 6px !important; margin-left: 6px; font-size: .8rem; }
+.vinc-lista { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; max-height: 55vh; overflow-y: auto; }
+.vinc-nota { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; background: #fff; border: 1.5px solid var(--borda); border-radius: 12px; padding: 10px 12px; font: inherit; cursor: pointer; }
+.vinc-nota:hover { border-color: var(--verde); background: var(--verde-claro); }
+.vinc-nota small { color: var(--texto-2); font-weight: 600; }
+.vinc-perto { border-color: #86CCA3; }
