@@ -204,6 +204,28 @@ export async function anularLancamento(posto, ts, reg, motivo) {
     }
 }
 
+// ---------- Correção de fechamento pelo administrador ----------
+// Grava uma correção que substitui o fechamento (o original continua no histórico, riscado).
+export async function corrigirFechamentoAdmin(posto, ts, reg, dia, valores, motivo) {
+    const agora = Date.now();
+    const { evento, substitui, substituiData, motivoCorrecao, corrigidoPorAdmin, ...base } = reg || {};
+    const quem = { enviadoPor: auth.currentUser.email, enviadoPorNome: estado.perfil.nome };
+    await set(ref(db, `${CAMINHO.historico}/${posto}/${agora}`), {
+        ...base, valores, evento: 'correcao', substitui: String(ts),
+        ...(reg?.dataFormatada && !reg.evento ? { substituiData: reg.dataFormatada } : {}),
+        diaVendas: dia, motivoCorrecao: String(motivo).slice(0, 300), corrigidoPorAdmin: true, ...quem
+    });
+    // se não houve lançamento depois dele, a situação atual do posto passa a ter as réguas corrigidas
+    const depois = await buscarHistorico(posto, Number(ts) + 1, agora - 1);
+    const maisNovo = Object.entries(depois || {}).some(([k, r]) => /^[0-9]+$/.test(k) && r && r.evento !== 'anulacao' && Number(k) > Number(ts));
+    if (!maisNovo) {
+        const atual = (await get(ref(db, `${CAMINHO.dados}/${posto}`))).val() || {};
+        const v = { ...(atual.valores || {}) };
+        Object.entries(valores).forEach(([p, x]) => { v[p] = { ...(v[p] || {}), ...x }; });
+        await set(ref(db, `${CAMINHO.dados}/${posto}`), { ...atual, valores: v, ...quem });
+    }
+}
+
 // ---------- Ajuste de estoque (só administrador) ----------
 // Vale como novo ponto de partida: o próximo fechamento do caixa começa deste valor.
 export async function ajustarEstoque(posto, novos, motivo, dataFormatada) {

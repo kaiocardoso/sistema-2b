@@ -485,6 +485,22 @@
                 </div></div>
             </section>
 
+            <section data-aba="painel" id="secao-fechamentos" class="secao tom-amarelo entrar oculto" style="--i:3" data-secao="gestor-fechamentos" data-padrao="fechada">
+                <button type="button" class="secao-cabeca">
+                    <span class="secao-icone"><i data-icone="check"></i></span>
+                    <span class="secao-titulos"><strong>Fechamentos de turno</strong><small>Ver e corrigir os fechamentos de cada posto</small></span>
+                    <i data-icone="seta" class="secao-seta"></i>
+                </button>
+                <div class="secao-corpo"><div class="secao-interno">
+                    <div class="log-filtros">
+                        <div><label class="rotulo" for="fech-posto">Posto</label><select id="fech-posto" class="campo"></select></div>
+                        <div><label class="rotulo" for="fech-dia">Vendas do dia</label><input type="date" id="fech-dia" class="campo"></div>
+                    </div>
+                    <p id="fech-resumo" class="texto-suave fech-resumo"></p>
+                    <div id="fech-lista" class="oc-lista"></div>
+                </div></div>
+            </section>
+
             <section data-aba="painel" id="secao-log" class="secao tom-roxo entrar oculto" style="--i:4" data-secao="gestor-log" data-padrao="fechada">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="relogio"></i></span>

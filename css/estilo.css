@@ -836,3 +836,17 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .vinc-nota:hover { border-color: var(--verde); background: var(--verde-claro); }
 .vinc-nota small { color: var(--texto-2); font-weight: 600; }
 .vinc-perto { border-color: #86CCA3; }
+/* Fechamentos (administrador) */
+.fech-card { background: #fff; border: 1px solid var(--tom-borda, var(--borda)); border-left: 5px solid var(--amarelo); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.fech-card.editando { border-left-color: var(--verde); box-shadow: 0 0 0 3px var(--verde-claro); }
+.fech-card .chip .icone { width: 13px; height: 13px; }
+.fech-quem { font-size: .86rem; font-weight: 700; display: flex; gap: 5px; align-items: center; }
+.fech-quem .icone { width: 15px; height: 15px; }
+.tabela-fech td small { display: block; font-size: .7rem; color: var(--texto-2); font-weight: 600; }
+.tabela-fech .campo-mini { min-width: 80px; padding: 6px 8px; font-size: .9rem; }
+.fe-calc { font-weight: 800; }
+.fe-calc.negativo { color: var(--vermelho-escuro); }
+.fe-calc.positivo { color: var(--verde-escuro); }
+.fech-editar { display: flex; flex-direction: column; gap: 8px; }
+.fech-editar .acoes { display: flex; gap: 8px; justify-content: flex-end; }
+.fech-resumo { margin: 8px 0; font-weight: 700; }
