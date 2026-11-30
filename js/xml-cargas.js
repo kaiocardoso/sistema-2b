@@ -30,9 +30,12 @@ export const numeroDaChave = (chave) => chave && chave.length === 44 ? String(Nu
 // Placa, motorista e lacres que vêm nas informações da nota (ajudam o gerente a conferir)
 function transporteNFe(doc) {
     const partes = [];
-    const placa = txt(doc.getElementsByTagName('veicTransp')[0], 'placa') || Array.from(doc.getElementsByTagName('obsCont')).find(o => /PLACA/i.test(o.getAttribute('xCampo') || ''))?.textContent?.trim();
-    if (placa) partes.push('Placa ' + placa);
     const info = txt(doc, 'infAdFisco') + ' ' + txt(doc, 'infCpl');
+    // Placa do caminhão (cavalo). A placa do <veicTransp> costuma ser a da carreta, que vem igual em todas as notas da base.
+    const PLACA = '([A-Z]{3}-?[0-9][A-Z0-9][0-9]{2})';
+    const cavalo = (info.match(new RegExp('(?:Placa\\s+(?:do\\s+)?)?(?:Cavalo(?:\\s+Mec[aâ]nico)?|Trator|Caminh[aã]o)\\s*[:=]?\\s*' + PLACA, 'i')) || [])[1];
+    const placa = cavalo || txt(doc.getElementsByTagName('veicTransp')[0], 'placa') || Array.from(doc.getElementsByTagName('obsCont')).find(o => /PLACA/i.test(o.getAttribute('xCampo') || ''))?.textContent?.trim();
+    if (placa) partes.push('Placa ' + placa.replace('-', '').toUpperCase());
     const mot = info.match(/Motorista\s*[:=]\s*([A-Z][A-Z ]{3,40}?)(?:\s+CPF|\s*$|\s*[\/,])/i);
     if (mot) partes.push('Motorista ' + mot[1].trim());
     const trecho = info.match(/Lacre[^:]*:\s*(?:[A-Z]{2}\/\d+\/\s*\d+\/\d+\/\d+:\s*)?([\d\s\/,]+)/i);
