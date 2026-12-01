@@ -462,9 +462,10 @@
                     <div class="cargas-busca-caixa"><input type="search" id="cargas-busca" class="campo" placeholder="Buscar por placa, nº da nota, fornecedor ou posto" autocomplete="off"></div>
                     <div id="gestor-cargas-totais" class="resumo-campo"></div>
                     <div class="sub-secao" data-secao="gestor-evolucao">
-                        <button type="button" class="sub-cabeca"><i data-icone="tanque"></i> Evolução do estoque desde 03/11 <i data-icone="seta" class="secao-seta"></i></button>
+                        <button type="button" class="sub-cabeca"><i data-icone="tanque"></i> Evolução do estoque por mês <i data-icone="seta" class="secao-seta"></i></button>
                         <div class="secao-corpo"><div class="secao-interno">
                             <p class="dica">Diferença entre a régua do último fechamento e o estoque esperado (inicial + notas recebidas ± empréstimos − vendas). Verde: dentro de 0,6%. Toque no posto para ver o dia a dia.</p>
+                            <div class="evo-mes-caixa"><label class="rotulo" for="evo-mes">Mês</label><select id="evo-mes" class="campo"></select></div>
                             <div id="gestor-evolucao" class="evo-postos"></div>
                             <div class="evo-acoes">
                                 <button type="button" class="botao botao-primario" data-acao="relatorio-evolucao"><i data-icone="baixar"></i> Relatório da evolução</button>

@@ -33,7 +33,7 @@ const dataHoraLocal = (ms) => { const d = new Date(Number(ms)); const z = (x) =>
 export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
     if (isoIni < inicioEvolucao(posto)) isoIni = inicioEvolucao(posto);
     const produtos = produtosEvolucao(posto);
-    const [inicioBusca] = limitesDoDia(somarDias(isoIni, -5));
+    const [inicioBusca] = limitesDoDia(somarDias(isoIni, -35));   // até 35 dias antes, para achar o estoque inicial
     const [, fimBusca] = limitesDoDia(somarDias(isoFim, 2));
     const [hist, cargas] = await Promise.all([buscarHistorico(posto, inicioBusca, Math.min(fimBusca, Date.now() + 60000)), buscarCargas(posto, 300)]);
     const { validos } = analisarHistorico(hist);
@@ -321,13 +321,30 @@ function tabelaProduto(p, r) {
             <tbody>${linhas}</tbody></table></div></details>`;
 }
 
+// ---------- Meses ----------
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+// Do mês atual até o mês em que a evolução começou. valor = "inicio|fim"
+export function mesesEvolucao() {
+    const hoje = hojeISO(), lista = [];
+    let a = Number(hoje.slice(0, 4)), m = Number(hoje.slice(5, 7));
+    while (`${a}-${String(m).padStart(2, '0')}` >= INICIO_EVOLUCAO.slice(0, 7)) {
+        const mm = String(m).padStart(2, '0'), ultimo = new Date(a, m, 0).getDate();
+        const ini = `${a}-${mm}-01`, fimMes = `${a}-${mm}-${String(ultimo).padStart(2, '0')}`, fim = fimMes > hoje ? hoje : fimMes;
+        lista.push({ valor: `${ini}|${fim}`, titulo: `${MESES[m - 1]} de ${a}${fimMes > hoje ? ' (até hoje)' : ''}`, curto: `${MESES[m - 1]}/${a}` });
+        if (--m === 0) { m = 12; a--; }
+    }
+    return lista;
+}
+let mesEscolhido = null;   // mês escolhido no resumo (vale também para a janela e o relatório)
+const periodo = (valor) => { const [ini, fim] = String(valor || '').split('|'); return { ini: ini || INICIO_EVOLUCAO, fim: fim || hojeISO() }; };
+const tituloPeriodo = (ev) => mesesEvolucao().find(m => periodo(m.valor).fim === ev.isoFim && periodo(m.valor).ini <= ev.isoIni && ev.isoIni.slice(0, 7) === m.valor.slice(0, 7))?.titulo || `${dataBR(ev.isoIni)} a ${dataBR(ev.isoFim)}`;
+
 export function abrirEvolucao(posto) {
     const fundo = document.createElement('div');
     fundo.className = 'janela-fundo janela-dinamica';
     const hoje = hojeISO(), mes = hoje.slice(0, 8) + '01';
     const ini = inicioEvolucao(posto);
-    const opcoes = [[ini, `Desde ${dataBR(ini).slice(0, 5)} (início)`], [mes, 'Este mês'], [somarDias(hoje, -6), 'Últimos 7 dias'], [somarDias(hoje, -14), 'Últimos 15 dias']]
-        .filter(([d], i, a) => d >= ini && a.findIndex(x => x[0] === d) === i);
+    const opcoes = [...mesesEvolucao().map(m => [m.valor, m.titulo]), [`${somarDias(hoje, -6)}|${hoje}`, 'Últimos 7 dias'], [`${somarDias(hoje, -14)}|${hoje}`, 'Últimos 15 dias'], [`${ini}|${hoje}`, `Tudo desde ${dataBR(ini).slice(0, 5)}`]];
     fundo.innerHTML = `
         <div class="janela janela-estoque janela-evo" role="dialog" aria-modal="true">
             <div class="janela-topo">
@@ -336,7 +353,7 @@ export function abrirEvolucao(posto) {
             </div>
             <div class="historico-controle">
                 <label class="rotulo" for="evo-periodo">Período</label>
-                <select id="evo-periodo" class="campo">${opcoes.map(([d, t]) => `<option value="${d}">${t}</option>`).join('')}</select>
+                <select id="evo-periodo" class="campo">${opcoes.map(([d, t]) => `<option value="${d}" ${d === (mesEscolhido || opcoes[0][0]) ? 'selected' : ''}>${t}</option>`).join('')}</select>
             </div>
             <button type="button" class="botao botao-claro botao-mini evo-botao-rel" data-evo-relatorio="${esc(posto)}">${icone('baixar')} Relatório deste posto (PDF ou texto)</button>
             <p class="texto-suave evo-legenda">Estoque inicial + notas recebidas ± empréstimos − vendas = estoque esperado. A diferença para a régua é aceitável até <b>0,6%</b> do estoque disponível (inicial + recebido).</p>
@@ -378,7 +395,8 @@ export function abrirEvolucao(posto) {
         const caixa = fundo.querySelector('.evo-conteudo');
         caixa.innerHTML = '<div class="esqueleto esqueleto-grande"></div><div class="esqueleto"></div>';
         try {
-            const ev = await calcularEvolucao(posto, sel.value);
+            const { ini: pi, fim: pf } = periodo(sel.value);
+            const ev = await calcularEvolucao(posto, pi, pf);
             ultimo = ev;
             const lista = ev.produtos.map(p => ({ p, r: { ...ev.R[p], posto } }));
             caixa.innerHTML = `<p class="evo-periodo">${dataBR(ev.isoIni)} a ${dataBR(ev.isoFim)}</p>
@@ -396,11 +414,18 @@ export function abrirEvolucao(posto) {
 export async function carregarEvolucaoGestor() {
     const el = document.getElementById('gestor-evolucao');
     if (!el) return;
+    const sel = document.getElementById('evo-mes');
+    if (sel && !sel.options.length) {
+        sel.innerHTML = mesesEvolucao().map(m => `<option value="${m.valor}">${m.titulo}</option>`).join('');
+        sel.onchange = () => { mesEscolhido = sel.value; carregarEvolucaoGestor(); };
+    }
+    mesEscolhido = sel?.value || mesesEvolucao()[0].valor;
+    const { ini, fim } = periodo(mesEscolhido);
     el.innerHTML = '<div class="esqueleto"></div><div class="esqueleto"></div>';
     const linhas = [];
     for (const posto of estado.postos) {
         try {
-            const ev = await calcularEvolucao(posto, INICIO_EVOLUCAO);
+            const ev = await calcularEvolucao(posto, ini, fim);
             const prods = ev.produtos.filter(p => ev.R[p].diferenca !== null);
             const fora = prods.filter(p => !ev.R[p].ok);
             const abertos = emprestimosAbertos(posto).length, conferir = pontosQueImportam(ev).length;
@@ -415,10 +440,11 @@ export async function carregarEvolucaoGestor() {
 }
 
 // ---------- Relatório da evolução (impressão / PDF e texto para copiar) ----------
-async function calcularVarios(postos) {
+async function calcularVarios(postos, valor) {
+    const { ini, fim } = periodo(valor);
     const lista = [];
     for (const posto of postos) {
-        try { lista.push(await calcularEvolucao(posto, INICIO_EVOLUCAO)); }
+        try { lista.push(await calcularEvolucao(posto, ini, fim)); }
         catch (e) { console.error(e); lista.push({ posto, erro: true }); }
     }
     return lista;
@@ -427,9 +453,10 @@ async function calcularVarios(postos) {
 const statusTxt = (r) => r.diferenca === null ? 'sem dados' : r.ok ? 'OK' : (r.diferenca < 0 ? 'FALTA' : 'SOBRA') + ' acima de 0,6%';
 
 export function textoEvolucao(lista) {
-    const L = [`EVOLUÇÃO DO ESTOQUE - REDE 2B`, `Período: ${dataBR(INICIO_EVOLUCAO)} a ${dataBR(hojeISO())} · gerado em ${new Date().toLocaleString('pt-BR')}`, `Conta: inicial + compras ± empréstimos − vendas = esperado; diferença = régua − esperado (tolerância 0,6% do inicial + recebido)`, ''];
+    const ref = lista.find(x => !x.erro);
+    const L = [`EVOLUÇÃO DO ESTOQUE - REDE 2B`, `${ref ? tituloPeriodo(ref) + ' · ' + dataBR(ref.isoIni) + ' a ' + dataBR(ref.isoFim) : ''} · gerado em ${new Date().toLocaleString('pt-BR')}`, `Conta: inicial + compras ± empréstimos − vendas = esperado; diferença = régua − esperado (tolerância 0,6% do inicial + recebido)`, ''];
     lista.forEach(ev => {
-        L.push(`=== ${ev.posto} ===${ev.isoIni && ev.isoIni !== INICIO_EVOLUCAO ? ` (desde ${dataBR(ev.isoIni)})` : ''}`);
+        L.push(`=== ${ev.posto} ===${ev.isoIni && ref && ev.isoIni !== ref.isoIni ? ` (desde ${dataBR(ev.isoIni)})` : ''}`);
         if (ev.erro) { L.push('não foi possível calcular', ''); return; }
         const abertos = emprestimosAbertos(ev.posto);
         ev.produtos.forEach(p => {
@@ -449,6 +476,7 @@ export function textoEvolucao(lista) {
 }
 
 function imprimirEvolucao(lista) {
+    const ref = lista.find(x => !x.erro);
     const th = (t) => `<th>${t}</th>`;
     const blocos = lista.map(ev => {
         if (ev.erro) return `<h3>${esc(ev.posto)}</h3><p class="obs">Não foi possível calcular.</p>`;
@@ -459,7 +487,7 @@ function imprimirEvolucao(lista) {
             return `<tr><td>${rotulosProdutos[p]}</td><td>${num(r.inicial)}</td><td>${num(r.entradas)}</td><td>${sinal(r.empEntrada - r.empSaida + r.devSemData) || '0'}</td><td>${num(r.vendas)}</td><td><b>${num(Math.round(r.esperado))}</b></td><td>${r.ultimaRegua === null ? '–' : num(r.ultimaRegua)}</td><td><b>${r.diferenca === null ? '–' : sinal(r.diferenca)}</b></td><td class="${r.ok ? '' : 'fora'}">${r.pct === null ? '–' : pctTxt(r.pct)} ${r.ok ? '' : '⚠'}</td></tr>`;
         }).join('');
         const diasFora = ev.produtos.flatMap(p => (ev.R[p].linhas || []).filter(l => !l.okDia).map(l => `${dataBR(l.d).slice(0, 5)} ${rotulosProdutos[p]} ${sinal(l.difDia)} L (${pctTxt(l.pctDia)})`));
-        return `<h3>${esc(ev.posto)}${ev.isoIni !== INICIO_EVOLUCAO ? ` <small>(desde ${dataBR(ev.isoIni)})</small>` : ''}</h3>
+        return `<h3>${esc(ev.posto)}${ref && ev.isoIni !== ref.isoIni ? ` <small>(desde ${dataBR(ev.isoIni)})</small>` : ''}</h3>
             <table><thead><tr>${th('Produto')}${th('Inicial')}${th('Compras')}${th('Empr.')}${th('Vendas')}${th('Esperado')}${th('Régua')}${th('Diferença')}${th('%')}</tr></thead><tbody>${linhas}</tbody></table>
             ${diasFora.length ? `<p class="obs"><b>Dias acima de 0,6%:</b> ${diasFora.map(esc).join('; ')}</p>` : ''}
             ${(ev.pontos || []).length ? `<p class="obs"><b>Pontos a conferir:</b></p><ul class="obs">${ev.pontos.map(x => `<li><b>${esc(TIPOS_PONTO[x.tipo].titulo)}</b> · ${esc(x.rot)}: ${esc(x.texto)}</li>`).join('')}</ul>` : ''}
@@ -469,8 +497,8 @@ function imprimirEvolucao(lista) {
     area.id = 'relatorio-impressao';
     area.innerHTML = `
         <header><img src="img/logo-2b.png" alt=""><div><h1>Evolução do estoque</h1><p>${lista.length > 1 ? 'Rede 2B · ' + lista.length + ' postos' : esc(lista[0].posto)}</p></div>
-            <div class="periodo"><b>Desde ${dataBR(INICIO_EVOLUCAO)}</b><span>${dataBR(INICIO_EVOLUCAO)} a ${dataBR(hojeISO())}</span></div></header>
-        <p class="obs">Estoque inicial (régua do último fechamento antes de ${dataBR(INICIO_EVOLUCAO)}) + compras recebidas ± empréstimos − vendas = estoque esperado. Diferença = régua do último fechamento − esperado. Tolerância: 0,6% do estoque disponível (inicial + recebido).</p>
+            <div class="periodo"><b>${ref ? esc(tituloPeriodo(ref)) : ''}</b><span>${ref ? dataBR(ref.isoIni) + ' a ' + dataBR(ref.isoFim) : ''}</span></div></header>
+        <p class="obs">Estoque inicial (régua do último fechamento antes do início do período) + compras recebidas ± empréstimos − vendas = estoque esperado. Diferença = régua do último fechamento − esperado. Tolerância: 0,6% do estoque disponível (inicial + recebido).</p>
         ${blocos}
         <footer>Gerado em ${new Date().toLocaleString('pt-BR')} por ${esc(estado.perfil.nome)} · Sistema Postos 2B</footer>`;
     document.getElementById('relatorio-impressao')?.remove();
@@ -496,7 +524,8 @@ export function abrirRelatorioEvolucao(postoFixo = null) {
     fundo.innerHTML = `
         <div class="janela janela-pequena janela-relatorio" role="dialog" aria-modal="true">
             <h3>Relatório da evolução do estoque</h3>
-            <p class="texto-suave">De ${dataBR(INICIO_EVOLUCAO)} até hoje.</p>
+            <div><label class="rotulo" for="relevo-mes">Mês</label>
+                <select id="relevo-mes" class="campo">${mesesEvolucao().map(m => `<option value="${m.valor}" ${m.valor === mesEscolhido ? 'selected' : ''}>${m.titulo}</option>`).join('')}</select></div>
             ${!postoFixo && estado.postos.length > 1 ? `<div><label class="rotulo" for="relevo-posto">Postos</label>
                 <select id="relevo-posto" class="campo"><option value="todos">Todos os ${estado.postos.length} postos</option>${estado.postos.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>` : ''}
             <div class="rel-botoes">
@@ -516,7 +545,7 @@ export function abrirRelatorioEvolucao(postoFixo = null) {
         const postos = escolha === 'todos' ? estado.postos : [escolha];
         await comEspera(botao, async () => {
             try {
-                const lista = await calcularVarios(postos);
+                const lista = await calcularVarios(postos, fundo.querySelector('#relevo-mes').value);
                 if (botao.dataset.relevo === 'pdf') { fechar(); imprimirEvolucao(lista); return; }
                 const texto = textoEvolucao(lista);
                 const area = fundo.querySelector('#relevo-texto');

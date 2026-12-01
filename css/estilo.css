@@ -850,3 +850,4 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .fech-editar { display: flex; flex-direction: column; gap: 8px; }
 .fech-editar .acoes { display: flex; gap: 8px; justify-content: flex-end; }
 .fech-resumo { margin: 8px 0; font-weight: 700; }
+.evo-mes-caixa { margin: 6px 0 10px; max-width: 320px; }
