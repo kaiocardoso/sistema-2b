@@ -161,19 +161,40 @@ export async function criarEmprestimo({ data, origem, destino, produto, volume }
     });
 }
 
+// Produto do empréstimo (texto) → código do produto
+const PRODUTO_EMP = { 'DIESEL S-10': 's10', 'DIESEL S-500': 's500', 'GAS. COMUM': 'comum', 'GAS. ADITIVADA': 'vpower', 'ETANOL': 'etanol' };
+export function produtoDoEmprestimo(txt) {
+    const t = String(txt || '').toUpperCase().trim();
+    if (PRODUTO_EMP[t]) return PRODUTO_EMP[t];
+    if (/S-?10\b/.test(t)) return 's10';
+    if (/S-?500/.test(t)) return 's500';
+    if (/ADITIV|V-?POWER/.test(t)) return 'vpower';
+    if (/ETANOL|ALCOOL/.test(t)) return 'etanol';
+    if (/GAS|COMUM/.test(t)) return 'comum';
+    return null;
+}
+
 export async function atualizarDevolucao(id, novoDevolvido, log) {
     const emp = estado.emprestimos[id];
     const volume = Number(emp.volume);
+    const agora = Date.now(), litros = novoDevolvido - (Number(emp.devolvido) || 0);
     // mantém os campos do jeito que foram gravados (empréstimos antigos podem ter outro formato)
-    await set(ref(db, `${CAMINHO.emprestimos}/${id}`), {
+    const mudancas = { [`${CAMINHO.emprestimos}/${id}`]: {
         ...emp,
         devolvido: novoDevolvido,
         // data de cada devolução (para a evolução do estoque)
-        ...(novoDevolvido > (Number(emp.devolvido) || 0) ? { devolucoes: { ...(emp.devolucoes || {}), [Date.now()]: novoDevolvido - (Number(emp.devolvido) || 0) } } : {}),
+        ...(litros > 0 ? { devolucoes: { ...(emp.devolucoes || {}), [agora]: litros } } : {}),
         status: novoDevolvido >= volume ? 'pago' : 'pendente',
         atualizadoPor: log,
         atualizadoPorEmail: auth.currentUser.email
-    });
+    } };
+    // o combustível devolvido entra como descarga no próximo fechamento do posto que emprestou
+    const p = produtoDoEmprestimo(emp.produto);
+    if (litros > 0 && p && configPostos[emp.origem]) {
+        const d = new Date(agora), z = (x) => String(x).padStart(2, '0');
+        mudancas[`${CAMINHO.descargas}/${emp.origem}/emp_${id}_${agora}`] = { data: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`, itens: { [p]: litros }, emprestimo: String(id) };
+    }
+    await update(ref(db), mudancas);
 }
 
 // ---------- Anular lançamento (só administrador) ----------
@@ -410,5 +431,9 @@ export async function buscarLog(inicio, fim) {
 }
 
 export async function excluirEmprestimo(id) {
-    await set(ref(db, `${CAMINHO.emprestimos}/${id}`), null);
+    const emp = estado.emprestimos[id] || {};
+    const mudancas = { [`${CAMINHO.emprestimos}/${id}`]: null };
+    // tira também as descargas que as devoluções deste empréstimo tinham mandado para o caixa
+    if (configPostos[emp.origem]) Object.keys(emp.devolucoes || {}).forEach(ts => { mudancas[`${CAMINHO.descargas}/${emp.origem}/emp_${id}_${ts}`] = null; });
+    await update(ref(db), mudancas);
 }
