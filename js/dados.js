@@ -305,6 +305,11 @@ export async function buscarOcorrencias(posto, limite = 100) {
 export async function cargaExiste(posto, id) {
     return (await get(ref(db, `${CAMINHO.cargas}/${posto}/${id}`))).exists();
 }
+// A carga já gravada com esta chave (ou null)
+export async function cargaGravada(posto, id) {
+    const snap = await get(ref(db, `${CAMINHO.cargas}/${posto}/${id}`));
+    return snap.exists() ? { id, posto, ...snap.val() } : null;
+}
 
 // ---------- Descargas para o caixa: só data e litros, guardadas à parte (o caixa não lê as notas) ----------
 // chave = <id da carga>_<id da descarga> (ou _r quando a carga foi recebida de uma vez)
@@ -343,10 +348,13 @@ export async function sincronizarDescargasCaixa(posto, cargas) {
     return Object.keys(m).length;
 }
 
-export async function lancarCarga(posto, carga, recebimento = null) {
+// cancelada: nota cancelada com a mesma chave que volta a valer (mantém quando e quem lançou da primeira vez)
+export async function lancarCarga(posto, carga, recebimento = null, cancelada = null) {
     const r = carga.chave ? ref(db, `${CAMINHO.cargas}/${posto}/${carga.chave}`) : push(ref(db, `${CAMINHO.cargas}/${posto}`));
     const extra = recebimento ? { status: 'recebida', recebimento: { ...recebimento, em: serverTimestamp(), por: auth.currentUser.email, porNome: String(estado.perfil.nome).slice(0, 80) } } : { status: 'a_caminho' };
-    const nova = { ...carga, ...extra, criadoEm: serverTimestamp(), criadoPor: auth.currentUser.email };
+    const nova = cancelada
+        ? { ...carga, ...extra, criadoEm: cancelada.criadoEm, criadoPor: cancelada.criadoPor, editadoEm: serverTimestamp() }
+        : { ...carga, ...extra, criadoEm: serverTimestamp(), criadoPor: auth.currentUser.email };
     await update(ref(db), { [`${CAMINHO.cargas}/${posto}/${r.key}`]: nova, ...entradasCaixa(posto, r.key, nova) });
     return r.key;
 }

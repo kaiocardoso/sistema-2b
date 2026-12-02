@@ -2,7 +2,7 @@
 // Administrador lança (XML da NF-e/CT-e ou manual) → aparece "A caminho" para o posto
 // → gerente marca como recebida (data, responsável, régua antes/depois, lacres, observação).
 import { configPostos, rotulosProdutos, TOLERANCIA_ESTOQUE, unidade, diaDasVendasPelaHora } from "./config.js";
-import { estado, cargaExiste, lancarCarga, registrarDescarga, estornarRecebimento, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa } from "./dados.js";
+import { estado, cargaGravada, lancarCarga, registrarDescarga, estornarRecebimento, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa } from "./dados.js";
 import { lerXML, numeroDaChave } from "./xml-cargas.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
 import { icone } from "./icones.js";
@@ -196,7 +196,8 @@ function editor(r) {
             <button type="button" class="botao-fechar" data-rasc="remover" aria-label="Descartar">&times;</button>
         </div>
         ${r.aviso ? `<p class="carga-aviso">${icone('alerta')} ${esc(r.aviso)}</p>` : ''}
-        ${r.duplicada ? `<p class="carga-aviso">${icone('alerta')} Esta nota já foi lançada no sistema.</p>` : ''}
+        ${r.duplicada ? `<p class="carga-aviso">${icone('alerta')} ${esc(textoDuplicada(r))}</p>` : ''}
+        ${r.cancelada ? `<p class="carga-aviso carga-aviso-ok">${icone('atualizar')} Esta nota tinha sido cancelada. Ao lançar, ela volta a valer com estes dados.</p>` : ''}
         <div class="grade-2">
             <div><label class="rotulo">Posto</label><select class="campo" data-f="posto" ${r.editando ? 'disabled' : ''}><option value="">Escolha…</option>${Object.keys(configPostos).map(p => `<option ${p === r.posto ? 'selected' : ''}>${p}</option>`).join('')}</select></div>
             <div><label class="rotulo">Fornecedor</label><input class="campo" data-f="fornecedor" maxlength="120" value="${esc(r.fornecedor || '')}"></div>
@@ -268,7 +269,7 @@ function montar(r) {
 
 async function lancar(r, botao) {
     lerEditor(r);
-    if (!r.editando && r.duplicada) { aviso(`Esta nota já foi lançada para ${r.posto}. Descarte ou edite a que já existe.`, 'erro'); return false; }
+    if (!r.editando && r.duplicada) { aviso(textoDuplicada(r), 'erro'); return false; }
     const { c, erro } = montar(r);
     if (erro) { aviso(erro, 'erro'); return false; }
     return comEspera(botao, async () => {
@@ -282,8 +283,9 @@ async function lancar(r, botao) {
                 registrarLog('carga', `Editou a carga ${c.numero ? 'NF ' + c.numero + ' ' : ''}de ${r.posto}: ${resumoItens(c.itens)}, ${reais(c.valor)}`);
                 aviso('Carga atualizada!');
             } else {
-                if (c.chave && await cargaExiste(r.posto, c.chave)) { r.duplicada = true; desenharRascunhos(); aviso('Esta nota já foi lançada para ' + r.posto + '.', 'erro'); return false; }
-                await lancarCarga(r.posto, c, r.jaRecebida ? { data: r.dataRecebida, responsavel: 'Lançada já recebida' } : null);
+                const ja = c.chave ? await cargaGravada(r.posto, c.chave) : null;
+                if (ja && ja.status !== 'cancelada') { r.duplicada = ja.status; desenharRascunhos(); aviso(textoDuplicada(r), 'erro'); return false; }
+                await lancarCarga(r.posto, c, r.jaRecebida ? { data: r.dataRecebida, responsavel: 'Lançada já recebida' } : null, ja);
                 registrarLog('carga', `Lançou carga ${c.numero ? 'NF ' + c.numero + ' ' : ''}para ${r.posto} (${c.fornecedor}): ${resumoItens(c.itens)}, ${reais(c.valor)}${r.jaRecebida ? ', já recebida em ' + dataHoraLocal(r.dataRecebida) : ''}`);
                 aviso(`Carga lançada para ${r.posto}!`);
             }
@@ -297,6 +299,16 @@ async function lancar(r, botao) {
 
 const resumoItens = (itens) => Object.entries(itens).map(([p, l]) => `${rotulosProdutos[p] || p} ${num(l)} L`).join(', ');
 
+// Já existe nota com esta chave no posto? Cancelada pode ser lançada de novo.
+async function conferirGravada(r) {
+    try {
+        const ja = await cargaGravada(r.posto, r.chave);
+        r.duplicada = ja && ja.status !== 'cancelada' ? ja.status : false;
+        r.cancelada = !!(ja && ja.status === 'cancelada');
+    } catch (e) { /* confere de novo ao lançar */ }
+}
+const textoDuplicada = (r) => `Esta nota já está no sistema em ${r.posto}${typeof r.duplicada === 'string' ? ` como "${(STATUS[r.duplicada] || r.duplicada).toLowerCase()}"` : ''}. Procure pelo número dela na aba Cargas e estoque.`;
+
 async function importarArquivos(files) {
     let lidos = 0;
     for (const f of files) {
@@ -305,7 +317,7 @@ async function importarArquivos(files) {
         if (d.erro) { aviso(`${f.name}: ${d.erro}`, 'erro'); continue; }
         if (d.chave && rascunhos.some(r => r.chave === d.chave && r.posto === d.posto)) { aviso(`${f.name}: nota repetida, já está na lista.`, 'erro'); continue; }
         const r = { ...d, rid: ++seq, jaRecebida: !!$('cargas-ja-recebidas')?.checked, dataRecebida: d.dhEmi || (d.dataEmissao ? d.dataEmissao + 'T12:00' : '') };
-        if (r.posto && r.chave) { try { r.duplicada = await cargaExiste(r.posto, r.chave); } catch (e) { /* confere de novo ao lançar */ } }
+        if (r.posto && r.chave) await conferirGravada(r);
         rascunhos.push(r); lidos++;
     }
     desenharRascunhos();
@@ -441,7 +453,7 @@ export function ativarCargas() {
         const ed = e.target.closest('.carga-editor');
         if (ed && e.target.dataset.f === 'jaRecebida') ed.querySelector('[data-bloco-recebida]').classList.toggle('oculto', !e.target.checked);
         if (e.target.id === 'cargas-ja-recebidas') rascunhos.filter(r => !r.editando).forEach(r => { lerEditor(r); r.jaRecebida = e.target.checked; reDesenhar(r); });
-        if (ed && e.target.dataset.f === 'posto') { const r = rascunhos.find(x => x.rid === Number(ed.dataset.rid)); if (r) { lerEditor(r); r.aviso = ''; r.duplicada = false; reDesenhar(r); } }
+        if (ed && e.target.dataset.f === 'posto') { const r = rascunhos.find(x => x.rid === Number(ed.dataset.rid)); if (r) { lerEditor(r); r.aviso = ''; r.duplicada = false; r.cancelada = false; if (r.chave && r.posto) conferirGravada(r).then(() => reDesenhar(r)); else reDesenhar(r); } }
     });
     document.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-carga],[data-rasc],#cargas-manual,#cargas-lancar-todas,#cargas-mais-recebidas');
