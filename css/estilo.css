@@ -66,7 +66,7 @@ button { font-family: inherit; }
 .usuario { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--amarelo); color: var(--texto); font-weight: 900; flex-shrink: 0; }
 .usuario-nome { font-weight: 700; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30vw; }
-.botao-sair, .botao-instalar { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--borda-forte); background: #fff; color: var(--texto); border-radius: 999px; padding: 7px 13px; font-weight: 800; font-size: .85rem; cursor: pointer; transition: all .2s var(--transicao); }
+.botao-sair, .botao-instalar, .botao-atualizar { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--borda-forte); background: #fff; color: var(--texto); border-radius: 999px; padding: 7px 13px; font-weight: 800; font-size: .85rem; cursor: pointer; transition: all .2s var(--transicao); }
 .botao-sair:hover { border-color: var(--vermelho); color: var(--vermelho); }
 .botao-instalar { background: var(--amarelo-claro); border-color: var(--amarelo); color: var(--amarelo-texto); }
 .botao-instalar:hover { background: var(--amarelo); color: var(--texto); }
@@ -357,8 +357,8 @@ select.campo:disabled { background: #F4F0EC; color: var(--texto-2); }
    Celular pequeno
    ================================================================ */
 @media (max-width: 480px) {
-    .marca-texto span, .usuario-nome, .botao-sair span, .botao-instalar span { display: none; }
-    .botao-sair, .botao-instalar { padding: 8px; }
+    .marca-texto span, .usuario-nome, .botao-sair span, .botao-instalar span, .botao-atualizar:not(.tem-versao-nova) span { display: none; }
+    .botao-sair, .botao-instalar, .botao-atualizar { padding: 8px; }
     .secao-cabeca { padding: 14px; gap: 10px; }
     .secao > .secao-corpo > .secao-interno > * { margin-left: 14px; margin-right: 14px; }
     .secao-titulos small { display: none; }
@@ -853,3 +853,9 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .evo-mes-caixa { margin: 6px 0 10px; max-width: 320px; }
 .carga-aviso-ok { background: var(--verde-claro); color: var(--verde-escuro); }
 .evo-ajuste b { color: #4B3590; }
+
+.botao-atualizar:hover { border-color: #2563eb; color: #2563eb; }
+.botao-atualizar.tem-versao-nova { background: #2563eb; border-color: #2563eb; color: #fff; animation: pulso-atualizar 1.6s ease-in-out infinite; }
+.botao-atualizar.girando svg { animation: girar-atualizar .8s linear infinite; }
+@keyframes girar-atualizar { to { transform: rotate(360deg); } }
+@keyframes pulso-atualizar { 0%,100% { box-shadow: 0 0 0 0 rgba(37,99,235,.45); } 50% { box-shadow: 0 0 0 6px rgba(37,99,235,0); } }

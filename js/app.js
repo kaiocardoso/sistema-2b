@@ -9,7 +9,7 @@ import { abrirHistorico, fecharHistorico } from "./historico.js";
 import { ativarAcoesEmprestimo } from "./emprestimos.js";
 import { aplicarIcones } from "./icones.js";
 import { iniciarSecoes } from "./secoes.js";
-import { iniciarInstalacao, instalar } from "./instalar.js";
+import { iniciarInstalacao, instalar, atualizarSistema } from "./instalar.js";
 import { carregarLog } from "./log.js";
 import { abrirHistoricoEstoque } from "./historico-estoque.js";
 import { abrirRelatorio } from "./relatorio.js";
@@ -150,6 +150,7 @@ document.addEventListener('click', (e) => {
     if (acao === 'sair') sair();
     if (acao === 'modo-admin') alternarModoAdmin();
     if (acao === 'instalar') instalar();
+    if (acao === 'atualizar-sistema') atualizarSistema();
     if (acao === 'historico-gerente') abrirHistorico(true);
     if (acao === 'historico-gestor') abrirHistorico(false);
     if (acao === 'fechar-historico') fecharHistorico();

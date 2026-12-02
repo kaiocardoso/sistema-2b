@@ -13,7 +13,7 @@ function mostrarBotoes(mostrar) {
 
 export function iniciarInstalacao() {
     if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('sw.js').catch(e => console.warn('Service worker não registrado', e));
+        navigator.serviceWorker.register('sw.js').then(vigiarVersaoNova).catch(e => console.warn('Service worker não registrado', e));
     }
     if (jaInstalado()) return;
 
@@ -52,4 +52,52 @@ export async function instalar() {
     }
     informar('Instalar o aplicativo', `
         <p>No menu do navegador (os três pontinhos), procure <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b>.</p>`);
+}
+
+// ---------- Atualizar o sistema sem fechar e abrir o app ----------
+const versaoAoAbrir = navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : null;
+
+function marcarVersaoNova() {
+    document.querySelectorAll('[data-acao="atualizar-sistema"]').forEach(b => {
+        b.classList.add('tem-versao-nova');
+        b.title = 'Tem versão nova: toque para atualizar';
+        const t = b.querySelector('span'); if (t) t.textContent = 'Versão nova';
+    });
+}
+
+function vigiarVersaoNova(reg) {
+    if (!reg) return;
+    const conferir = () => reg.update().catch(() => {});
+    reg.addEventListener('updatefound', () => {
+        const novo = reg.installing;
+        if (!novo) return;
+        novo.addEventListener('statechange', () => {
+            // só avisa se já havia uma versão rodando (primeira instalação não conta)
+            if ((novo.state === 'installed' || novo.state === 'activated') && versaoAoAbrir) marcarVersaoNova();
+        });
+    });
+    setInterval(conferir, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') conferir(); });
+}
+
+export async function atualizarSistema() {
+    const botoes = document.querySelectorAll('[data-acao="atualizar-sistema"]');
+    botoes.forEach(b => { b.disabled = true; b.classList.add('girando'); });
+    try {
+        if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg) {
+                await reg.update().catch(() => {});
+                const novo = reg.installing || reg.waiting;
+                if (novo && novo.state !== 'activated') {
+                    // espera a versão nova assumir (no máximo 8 segundos)
+                    await new Promise(ok => {
+                        const fim = setTimeout(ok, 8000);
+                        navigator.serviceWorker.addEventListener('controllerchange', () => { clearTimeout(fim); ok(); }, { once: true });
+                    });
+                }
+            }
+        }
+    } catch (e) { console.warn('Falha ao procurar atualização', e); }
+    location.reload();
 }
