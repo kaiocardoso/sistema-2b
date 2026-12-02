@@ -219,8 +219,14 @@ function conferir(ev) {
         });
         // c) o que sobrou
         ent.filter(x => !x.ok && x.tipo === 'nota').forEach(x => {
-            const C = livres(desc, x.dia);
-            if (C.length) { C.forEach(c => c.ok = true); x.ok = true; add('quantidade', x.dia, `Nota ${x.numero ? 'NF ' + x.numero + ' ' : ''}de ${num(x.litros)} L, mas o caixa registrou ${num(soma(C))} L de descarga em ${dataBR(x.dia).slice(0, 5)}. Confira quanto chegou.`); return; }
+            // compara com a descarga do caixa mais parecida do mesmo dia (as outras continuam livres para vincular)
+            const C = livres(desc, x.dia).sort((a, b) => Math.abs(a.litros - x.litros) - Math.abs(b.litros - x.litros));
+            const c = C[0];
+            if (c && Math.abs(c.litros - x.litros) <= 0.25 * Math.max(c.litros, x.litros)) {
+                c.ok = true; x.ok = true;
+                add('quantidade', x.dia, `Nota ${x.numero ? 'NF ' + x.numero + ' ' : ''}de ${num(x.litros)} L, mas o caixa registrou ${num(c.litros)} L de descarga no fechamento de ${hora(c.ts)}. Confira quanto chegou.`);
+                return;
+            }
             if (r.ultimaReguaTs === null || x.chegada > r.ultimaReguaTs) { add('aguardando', x.dia, `Nota ${x.numero ? 'NF ' + x.numero + ' ' : ''}(${num(x.litros)} L) chegou depois do último fechamento: aparece na régua no próximo fechamento.`); return; }
             add('semDescarga', x.dia, `Nota ${x.numero ? 'NF ' + x.numero + ' ' : ''}de ${num(x.litros)} L em ${dataBR(x.dia).slice(0, 5)} sem descarga registrada pelo caixa${r.linhas.find(l => l.d === x.dia)?.difDia < -0.5 * x.litros ? ' e a régua não subiu' : ''}. Confira se a carga chegou neste posto.`);
         });
