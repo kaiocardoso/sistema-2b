@@ -35,7 +35,7 @@ export async function carregarPerfil(email) {
 export function iniciarEstado(perfil) {
     estado.perfil = perfil;
     estado.postos = Object.keys(perfil.postos || {}).filter(p => perfil.postos[p] === true && configPostos[p]);
-    estado.postoAtivo = (perfil.papel === 'gestor' || perfil.papel === 'admin') ? "" : estado.postos[0];
+    estado.postoAtivo = (perfil.papel === 'gestor' || perfil.papel === 'admin') ? "" : perfil.papel === 'frentista' ? (perfil.posto || '') : estado.postos[0];
 }
 
 export function pararEscutas() {

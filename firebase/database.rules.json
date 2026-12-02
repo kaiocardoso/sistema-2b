@@ -5,7 +5,8 @@
     "perfis": {
       "$chave": {
         ".read": "auth != null && auth.token.email != null && $chave === auth.token.email.toLowerCase().replace('.', ',')",
-        ".write": false
+        ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app' && $chave.beginsWith('f,') && (!newData.exists() || newData.child('papel').val() === 'frentista')",
+        ".validate": "newData.child('papel').val() === 'frentista' && newData.child('nome').isString() && newData.child('usuario').isString() && newData.child('posto').isString() && !newData.child('postos').exists()"
       }
     },
     "postos_2b_dados_oficial": {
@@ -288,6 +289,50 @@
           },
           "$outro": {
             ".validate": false
+          }
+        }
+      }
+    },
+    "postos_2b_treino": {
+      "cursos": {
+        ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').exists())",
+        ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'"
+      },
+      "logins": {
+        "$u": {
+          ".read": true,
+          ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+          ".validate": "newData.isNumber() && newData.val() >= 1"
+        }
+      },
+      "frentistas": {
+        ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor' || (root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gerente' && query.orderByChild === 'posto' && query.equalTo != null && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(query.equalTo).val() === true))",
+        "$u": {
+          ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+          ".validate": "newData.hasChildren(['nome', 'posto', 'versao']) && $u.matches(/^[a-z0-9_]{3,30}$/)"
+        }
+      },
+      "progresso": {
+        ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor')",
+        "$u": {
+          ".read": "auth != null && auth.token.email != null && ((root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'frentista' && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('usuario').val() === $u) || (root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gerente' && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(root.child('postos_2b_treino').child('frentistas').child($u).child('posto').val() + '').val() === true))",
+          ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+          "$c": {
+            "$a": {
+              ".write": "auth != null && auth.token.email != null && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'frentista' && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('usuario').val() === $u && !data.exists()",
+              ".validate": "newData.val() === now"
+            }
+          }
+        }
+      },
+      "certificados": {
+        ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor')",
+        "$u": {
+          ".read": "auth != null && auth.token.email != null && ((root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'frentista' && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('usuario').val() === $u) || (root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gerente' && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(root.child('postos_2b_treino').child('frentistas').child($u).child('posto').val() + '').val() === true))",
+          ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+          "$c": {
+            ".write": "auth != null && auth.token.email != null && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'frentista' && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('usuario').val() === $u && !data.exists() && root.child('postos_2b_treino').child('cursos').child($c).exists()",
+            ".validate": "newData.hasChildren(['em', 'codigo', 'nome', 'curso']) && newData.child('em').val() === now"
           }
         }
       }

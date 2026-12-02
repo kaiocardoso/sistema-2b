@@ -1,5 +1,6 @@
 // Tela do gerente de posto
 import { configPostos, rotulosProdutos, getProdutosPermitidos } from "./config.js";
+import { carregarTreinoGerente } from "./treino-adm.js";
 import { estado, salvarPosto, escutarDados, escutarEmprestimos, registrarLog } from "./dados.js";
 import { cardPosto } from "./cards.js";
 import { montarFormEmprestimo, desenharEmprestimosGerente } from "./emprestimos.js";
@@ -12,6 +13,7 @@ export function abrirGerente() {
     const posto = estado.postoAtivo;
     $('tela-gerente').classList.remove('oculto');
     $('gerente-titulo').textContent = posto;
+    carregarTreinoGerente();
 
     const produtos = getProdutosPermitidos(posto);
     $('campos-rapidos').innerHTML = produtos.map(p => {

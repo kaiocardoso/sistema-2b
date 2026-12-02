@@ -179,7 +179,7 @@ select.campo:disabled { background: #F4F0EC; color: var(--texto-2); }
 .login-logo { width: 96px; height: 96px; object-fit: contain; animation: surgir .7s var(--transicao) both; }
 .login-caixa h1 { font-size: 1.6rem; font-weight: 900; margin-top: 6px; }
 .login-caixa > .texto-suave { margin: 2px 0 20px; }
-.abas { display: grid; grid-template-columns: repeat(3, 1fr); background: #F3EFEB; border-radius: 14px; padding: 5px; gap: 4px; margin-bottom: 18px; }
+.abas { display: grid; grid-template-columns: repeat(4, 1fr); background: #F3EFEB; border-radius: 14px; padding: 5px; gap: 4px; margin-bottom: 18px; }
 .aba { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 0; background: none; color: var(--texto-2); padding: 9px 4px; border-radius: 11px; cursor: pointer; font-weight: 800; font-size: .88rem; transition: all .25s var(--transicao); }
 .aba .icone { width: 22px; height: 22px; }
 .aba.ativa { background: #fff; color: var(--vermelho); box-shadow: 0 2px 8px rgba(0, 0, 0, .08); }
@@ -594,11 +594,12 @@ select.campo:disabled { background: #F4F0EC; color: var(--texto-2); }
 .rel-botoes { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .rel-botoes .botao { padding: 13px; }
 #relatorio-impressao { display: none; }
+#certificado-impressao { display: none; }
 @media (max-width: 480px) { .saudacao-botoes { width: 100%; } .saudacao-botoes .botao { flex: 1; } }
 @media print {
     @page { size: A4; margin: 12mm; }
     body { background: #fff !important; padding: 0 !important; }
-    body > *:not(#relatorio-impressao) { display: none !important; }
+    body > *:not(#relatorio-impressao):not(#certificado-impressao) { display: none !important; }
     #relatorio-impressao { display: block !important; color: #000; font-size: 10.5pt; }
     #relatorio-impressao header { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #EC3237; padding-bottom: 8px; margin-bottom: 12px; }
     #relatorio-impressao header img { width: 48px; height: 48px; }
@@ -686,7 +687,7 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 
 /* ---------------- Abas do painel do gestor ---------------- */
 .fora-aba { display: none !important; }
-.abas-painel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: #EAE4DE; border-radius: 16px; padding: 5px; position: sticky; top: 70px; z-index: 20; box-shadow: 0 4px 14px rgba(42, 36, 33, .08); }
+.abas-painel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; background: #EAE4DE; border-radius: 16px; padding: 5px; position: sticky; top: 70px; z-index: 20; box-shadow: 0 4px 14px rgba(42, 36, 33, .08); }
 .aba-painel { display: flex; align-items: center; justify-content: center; gap: 7px; border: 0; background: none; border-radius: 12px; padding: 12px 8px; font-family: inherit; font-weight: 800; font-size: .95rem; color: var(--texto-2); cursor: pointer; transition: all .2s var(--transicao); position: relative; }
 .aba-painel .icone { width: 19px; height: 19px; }
 .aba-painel.ativa { background: #fff; color: var(--vermelho); box-shadow: 0 2px 8px rgba(0, 0, 0, .1); }
@@ -859,3 +860,124 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .botao-atualizar.girando svg { animation: girar-atualizar .8s linear infinite; }
 @keyframes girar-atualizar { to { transform: rotate(360deg); } }
 @keyframes pulso-atualizar { 0%,100% { box-shadow: 0 0 0 0 rgba(37,99,235,.45); } 50% { box-shadow: 0 0 0 6px rgba(37,99,235,0); } }
+
+/* ---------------- Treinamentos ---------------- */
+.cursos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.curso-card { display: flex; flex-direction: column; text-align: left; border: 1.5px solid var(--borda); background: #fff; border-radius: 16px; overflow: hidden; padding: 0; cursor: pointer; font-family: inherit; color: var(--texto); transition: transform .2s var(--transicao), box-shadow .2s; }
+.curso-card:hover { transform: translateY(-2px); box-shadow: var(--sombra-forte); }
+.curso-card.completo { border-color: #86CCA3; }
+.curso-capa { position: relative; display: block; aspect-ratio: 16 / 9; background: #2A2421 center / cover no-repeat; }
+.curso-play { position: absolute; inset: 0; margin: auto; width: 54px; height: 54px; border-radius: 50%; background: rgba(236, 50, 55, .92); color: #fff; display: grid; place-items: center; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+.curso-card.completo .curso-play { background: rgba(30, 158, 98, .95); }
+.curso-play svg { width: 24px; height: 24px; }
+.curso-info { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
+.curso-info strong { font-size: 1.02rem; font-weight: 900; }
+.curso-info small { color: var(--texto-2); font-size: .84rem; }
+.curso-meta { color: var(--texto-3); font-size: .8rem; font-weight: 700; }
+.curso-progresso { display: block; height: 7px; border-radius: 99px; background: #F1EDE9; overflow: hidden; margin-top: 4px; }
+.curso-progresso > span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--vermelho), var(--amarelo)); transition: width .4s; }
+.curso-card.completo .curso-progresso > span, .frentista-progresso .curso-progresso > span { background: var(--verde); }
+.curso-estado { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: .86rem; color: var(--vermelho-escuro); margin-top: 4px; }
+.curso-card.completo .curso-estado { color: var(--verde-escuro); }
+.curso-estado svg { width: 16px; height: 16px; }
+
+.janela-curso, .janela-aula { max-width: 760px; }
+.curso-andamento { display: flex; align-items: center; gap: 12px; margin: 10px 0 14px; }
+.curso-andamento .curso-progresso { flex: 1; margin: 0; height: 9px; }
+.curso-parabens { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--verde-claro); border: 1.5px solid #86CCA3; border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; color: var(--verde-escuro); }
+.curso-parabens > svg { width: 34px; height: 34px; flex: none; }
+.curso-parabens > span { flex: 1; min-width: 160px; display: flex; flex-direction: column; }
+.curso-parabens small { color: var(--texto-2); }
+.aulas-lista { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.aula-item { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; border: 1.5px solid var(--borda); background: #fff; border-radius: 14px; padding: 8px; font-family: inherit; color: var(--texto); cursor: pointer; }
+.aula-item:hover { border-color: var(--borda-forte); background: #FCFAF8; }
+.aula-item.feita { background: #F6FBF8; }
+.aula-capa { flex: none; width: 104px; aspect-ratio: 16 / 9; border-radius: 9px; background: #2A2421 center / cover no-repeat; display: grid; place-items: center; }
+.aula-capa > span { width: 32px; height: 32px; border-radius: 50%; background: rgba(236, 50, 55, .92); color: #fff; display: grid; place-items: center; }
+.aula-item.feita .aula-capa > span { background: rgba(30, 158, 98, .95); }
+.aula-capa svg { width: 16px; height: 16px; }
+.aula-nome { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.aula-nome small { color: var(--texto-3); font-weight: 700; font-size: .78rem; }
+.aula-nome strong { font-weight: 800; }
+.aula-video { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; margin-top: 8px; }
+.aula-video iframe, .aula-video > div { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.aula-descricao { margin-top: 10px; color: var(--texto-2); }
+.aula-rodape { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.aula-rodape .acoes { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.aula-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; color: var(--texto-2); }
+.aula-status.ok { color: var(--verde-escuro); }
+.aula-status svg { width: 18px; height: 18px; }
+.aula-barra { height: 8px; border-radius: 99px; background: #F1EDE9; overflow: hidden; }
+.aula-barra > span { display: block; height: 100%; width: 0; background: var(--verde); transition: width .9s linear; }
+
+.cert-lista { display: flex; flex-direction: column; gap: 8px; }
+.cert-item { display: flex; align-items: center; gap: 12px; border: 1.5px solid var(--borda); border-radius: 14px; padding: 10px 12px; background: #fff; }
+.cert-item > span:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
+.cert-item small { color: var(--texto-3); }
+.cert-item-icone { width: 40px; height: 40px; border-radius: 12px; background: var(--amarelo-claro); color: var(--amarelo-texto); display: grid; place-items: center; flex: none; }
+.cert-item-icone svg { width: 22px; height: 22px; }
+
+.treino-topo { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; align-items: flex-start; }
+.treino-cursos { display: flex; flex-direction: column; gap: 10px; }
+.treino-curso { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1.5px solid var(--borda); border-radius: 14px; padding: 10px; background: #fff; }
+.treino-curso.inativo { opacity: .75; border-style: dashed; }
+.treino-capa { width: 96px; aspect-ratio: 16 / 9; border-radius: 9px; background: #2A2421 center / cover no-repeat; flex: none; }
+.treino-curso-info { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.treino-curso-info small { color: var(--texto-2); }
+.treino-curso-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+.botao.perigo { color: var(--vermelho-escuro); }
+.botao.perigo:hover { border-color: var(--vermelho); }
+.treino-equipe { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.frentista { border: 1.5px solid var(--borda); border-radius: 14px; background: #fff; overflow: hidden; }
+.frentista.desligado { opacity: .6; }
+.frentista summary { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.frentista summary::-webkit-details-marker { display: none; }
+.frentista .avatar { flex: none; }
+.frentista-nome { flex: 1; min-width: 150px; display: flex; flex-direction: column; }
+.frentista-nome small { color: var(--texto-3); }
+.frentista-progresso { width: 160px; display: flex; flex-direction: column; gap: 2px; }
+.frentista-progresso small { color: var(--texto-2); font-weight: 700; font-size: .78rem; text-align: right; }
+.frentista-detalhe { border-top: 1px dashed var(--borda); padding: 10px 12px; }
+.frentista-cursos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.frentista-cursos li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.frentista-cursos li > span:first-child { flex: 1; font-weight: 700; min-width: 140px; }
+.frentista-acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.acesso-texto { white-space: pre-wrap; background: #F6F3F0; border-radius: 12px; padding: 12px; font-family: inherit; font-size: .9rem; user-select: all; }
+.cur-ativo { align-self: end; padding-bottom: 10px; }
+.cur-aulas { display: flex; flex-direction: column; gap: 8px; }
+.cur-aula { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--borda); border-radius: 12px; padding: 8px; background: #FCFAF8; }
+.cur-aula-capa { flex: none; width: 84px; aspect-ratio: 16 / 9; border-radius: 8px; background: #E7E0DA center / cover no-repeat; display: grid; place-items: center; font-weight: 900; color: var(--texto-3); }
+.cur-aula-campos { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cur-aula-botoes { display: flex; flex-direction: column; gap: 4px; }
+.cur-aula-botoes .botao-mini { padding: 4px 9px; }
+.erro-campo { color: var(--vermelho-escuro); font-weight: 700; }
+@media (max-width: 560px) {
+    .frentista-progresso { width: 100%; }
+    .aula-capa { width: 84px; }
+    .cur-aula { flex-wrap: wrap; }
+    .cur-aula-botoes { flex-direction: row; width: 100%; justify-content: flex-end; }
+}
+
+/* Certificado (A4 deitado) */
+@page certificado { size: A4 landscape; margin: 0; }
+@media print {
+    #certificado-impressao { display: block !important; page: certificado; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #certificado-impressao .cert { width: 297mm; height: 209mm; position: relative; overflow: hidden; background: #fff; color: #2A2421; font-family: 'Nunito', Arial, sans-serif; }
+    #certificado-impressao .cert-faixa { position: absolute; inset: 9mm; border: 2.2mm solid #EC3237; border-radius: 5mm; outline: 1mm solid #FDC92F; outline-offset: 2.2mm; }
+    #certificado-impressao .cert::before { content: ''; position: absolute; left: 0; top: 0; width: 100%; height: 6mm; background: linear-gradient(90deg, #EC3237 70%, #FDC92F 70%); }
+    #certificado-impressao .cert::after { content: ''; position: absolute; left: 0; bottom: 0; width: 100%; height: 6mm; background: linear-gradient(90deg, #FDC92F 30%, #EC3237 30%); }
+    #certificado-impressao .cert-conteudo { position: absolute; inset: 20mm 28mm; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    #certificado-impressao .cert-logo { width: 30mm; height: auto; }
+    #certificado-impressao .cert-rede { margin: 2mm 0 0; font-weight: 800; letter-spacing: .3em; text-transform: uppercase; font-size: 10pt; color: #8A807A; }
+    #certificado-impressao h1 { margin: 4mm 0 0; font-size: 40pt; font-weight: 900; letter-spacing: .12em; text-transform: uppercase; color: #EC3237; line-height: 1; }
+    #certificado-impressao .cert-sub { margin: 1mm 0 6mm; font-size: 13pt; font-weight: 700; color: #5C534E; }
+    #certificado-impressao .cert-texto { margin: 1.5mm 0; font-size: 13pt; color: #5C534E; }
+    #certificado-impressao .cert-nome { margin: 2mm 0; font-size: 28pt; font-weight: 900; border-bottom: .6mm solid #FDC92F; padding: 0 10mm 1mm; }
+    #certificado-impressao .cert-curso { margin: 2mm 0; font-size: 19pt; font-weight: 900; color: #CF2228; }
+    #certificado-impressao .cert-assinatura { margin-top: 12mm; display: flex; flex-direction: column; align-items: center; }
+    #certificado-impressao .cert-assinatura span { width: 80mm; border-top: .4mm solid #2A2421; margin-bottom: 2mm; }
+    #certificado-impressao .cert-assinatura b { font-size: 11pt; }
+    #certificado-impressao .cert-assinatura small { font-size: 9pt; color: #5C534E; }
+    #certificado-impressao .cert-codigo { position: absolute; bottom: -6mm; left: 0; right: 0; font-size: 8pt; color: #8A807A; }
+}
+#treino-admin-equipe { margin-bottom: 14px; }

@@ -1,7 +1,7 @@
 // Conexão com o Firebase (banco + login)
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getDatabase, ref, set, get, update, push, serverTimestamp, onValue, query, orderByChild, orderByKey, equalTo, startAt, endAt, limitToLast } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getAuth, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword, updatePassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { firebaseConfig } from "./config.js";
 
 const app = initializeApp(firebaseConfig);
@@ -21,5 +21,23 @@ export const CAMINHO = {
     emprestimos: 'postos_2b_emprestimos',
     log: 'postos_2b_log',
     afericoes: 'postos_2b_afericoes',
-    manutencao: 'postos_2b_manutencao', cargas: 'postos_2b_cargas', descargas: 'postos_2b_descargas'
+    manutencao: 'postos_2b_manutencao', cargas: 'postos_2b_cargas', descargas: 'postos_2b_descargas',
+    treino: 'postos_2b_treino'
 };
+
+// Cria o login de outra pessoa (frentista) sem desconectar quem está usando o sistema:
+// usa uma segunda conexão, só na memória, que é desfeita logo depois.
+export async function criarLogin(email, senha) {
+    const app2 = initializeApp(firebaseConfig, 'cadastro-' + Date.now());
+    try {
+        const auth2 = initializeAuth(app2, { persistence: inMemoryPersistence });
+        await createUserWithEmailAndPassword(auth2, email, senha);
+        await signOut(auth2);
+    } finally { try { await deleteApp(app2); } catch (e) { /* já desfeita */ } }
+}
+
+// A própria pessoa troca a senha dela
+export async function trocarMinhaSenha(nova) {
+    if (!auth.currentUser) throw new Error('Entre de novo no sistema.');
+    await updatePassword(auth.currentUser, nova);
+}

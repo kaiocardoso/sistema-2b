@@ -1,5 +1,6 @@
 // Painel do gestor
 import { rotulosProdutos, slugPostos, unidade } from "./config.js";
+import { iniciarTreinoGestor } from "./treino-adm.js";
 import { estado, escutarDados, escutarEmprestimos } from "./dados.js";
 import { cardPosto, tanquesBaixos } from "./cards.js";
 import { montarFormEmprestimo, desenharEmprestimosGestor } from "./emprestimos.js";
@@ -54,6 +55,7 @@ const nomeBonito = (n) => String(n).toLowerCase().replace(/(^|\s)\S/g, l => l.to
 let evolucaoCarregada = false;
 function mostrarAba(aba) {
     if (aba === 'cargas' && !evolucaoCarregada) { evolucaoCarregada = true; setTimeout(carregarEvolucaoGestor, 800); }
+    if (aba === 'treino') iniciarTreinoGestor();
     document.querySelectorAll('[data-aba-gestor]').forEach(b => b.classList.toggle('ativa', b.dataset.abaGestor === aba));
     document.querySelectorAll('#tela-gestor [data-aba]').forEach(el => el.classList.toggle('fora-aba', el.dataset.aba !== aba));
     try { localStorage.setItem('postos2b:aba-gestor', aba); } catch (e) { /* sem armazenamento */ }
@@ -62,7 +64,7 @@ function iniciarAbas() {
     document.querySelectorAll('[data-aba-gestor]').forEach(b => b.onclick = () => { mostrarAba(b.dataset.abaGestor); window.scrollTo({ top: 0, behavior: 'smooth' }); });
     let aba = 'painel';
     try { aba = localStorage.getItem('postos2b:aba-gestor') || 'painel'; } catch (e) { /* */ }
-    mostrarAba(['campo', 'cargas'].includes(aba) ? aba : 'painel');
+    mostrarAba(['campo', 'cargas', 'treino'].includes(aba) ? aba : 'painel');
 }
 
 // ---------- Vendas do dia escolhido + últimos dias ----------

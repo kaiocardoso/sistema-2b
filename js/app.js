@@ -5,6 +5,8 @@ import { estado, carregarPerfil, iniciarEstado, pararEscutas, quandoErroLeitura,
 import { abrirCaixa } from "./caixa.js";
 import { abrirGerente } from "./gerente.js";
 import { abrirGestor, atualizarVendasHoje } from "./gestor.js";
+import { abrirFrentista } from "./treino.js";
+import { emailDoLoginFrentista } from "./treino-dados.js";
 import { abrirHistorico, fecharHistorico } from "./historico.js";
 import { ativarAcoesEmprestimo } from "./emprestimos.js";
 import { aplicarIcones } from "./icones.js";
@@ -34,7 +36,10 @@ function preencherOpcoesLogin() {
         : Object.keys(slugPostos).map(p => [p, p]);
     $('login-quem').innerHTML = opcoes.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
     $('login-quem-rotulo').textContent = perfilEscolhido === 'gestor' ? 'Gestor' : 'Posto';
-    $('login-senha').placeholder = { caixa: 'Senha do caixa / posto', gerente: 'Senha do gerente', gestor: 'Senha do gestor' }[perfilEscolhido];
+    const frentista = perfilEscolhido === 'frentista';
+    $('login-quem').parentElement.classList.toggle('oculto', frentista);
+    $('login-usuario-grupo').classList.toggle('oculto', !frentista);
+    $('login-senha').placeholder = { caixa: 'Senha do caixa / posto', gerente: 'Senha do gerente', gestor: 'Senha do gestor', frentista: 'Sua senha' }[perfilEscolhido];
 }
 
 document.querySelectorAll('.aba').forEach(aba => aba.addEventListener('click', () => {
@@ -42,7 +47,7 @@ document.querySelectorAll('.aba').forEach(aba => aba.addEventListener('click', (
     perfilEscolhido = aba.dataset.perfil;
     preencherOpcoesLogin();
     $('login-senha').value = '';
-    $('login-senha').focus();
+    (perfilEscolhido === 'frentista' ? $('login-usuario') : $('login-senha')).focus();
 }));
 
 // Modo administrador: só a senha (o login é fixo)
@@ -50,9 +55,10 @@ let modoAdmin = false;
 function alternarModoAdmin() {
     modoAdmin = !modoAdmin;
     document.querySelector('.abas').classList.toggle('oculto', modoAdmin);
-    $('login-quem').parentElement.classList.toggle('oculto', modoAdmin);
+    $('login-quem').parentElement.classList.toggle('oculto', modoAdmin || perfilEscolhido === 'frentista');
+    $('login-usuario-grupo').classList.toggle('oculto', modoAdmin || perfilEscolhido !== 'frentista');
     document.querySelector('.login-caixa h1').textContent = modoAdmin ? 'Administrador' : 'Bem-vindo!';
-    $('login-senha').placeholder = modoAdmin ? 'Senha do administrador' : { caixa: 'Senha do caixa / posto', gerente: 'Senha do gerente', gestor: 'Senha do gestor' }[perfilEscolhido];
+    $('login-senha').placeholder = modoAdmin ? 'Senha do administrador' : { caixa: 'Senha do caixa / posto', gerente: 'Senha do gerente', gestor: 'Senha do gestor', frentista: 'Sua senha' }[perfilEscolhido];
     document.querySelector('[data-acao="modo-admin"]').textContent = modoAdmin ? 'Voltar ao login normal' : 'Acesso do administrador';
     $('login-senha').value = '';
     $('login-senha').focus();
@@ -81,7 +87,13 @@ $('form-login').addEventListener('submit', async (e) => {
     await comEspera($('login-botao'), async () => {
         try {
             entrouAgora = true;   // registra a entrada no log (só quando a pessoa digita a senha)
-            await signInWithEmailAndPassword(auth, `${usuarioDoLogin()}@${DOMINIO_LOGIN}`, senha);
+            let email = `${usuarioDoLogin()}@${DOMINIO_LOGIN}`;
+            if (!modoAdmin && perfilEscolhido === 'frentista') {
+                if (!$('login-usuario').value.trim()) { entrouAgora = false; return aviso('Digite seu usuário.', 'erro'); }
+                email = await emailDoLoginFrentista($('login-usuario').value);
+                if (!email) { entrouAgora = false; return aviso('Usuário não encontrado. Confira com o responsável pelos treinamentos.', 'erro'); }
+            }
+            await signInWithEmailAndPassword(auth, email, senha);
             $('login-senha').value = '';
         } catch (err) {
             entrouAgora = false;
@@ -118,15 +130,16 @@ function entrar(perfil) {
     if (entrouAgora) { entrouAgora = false; registrarLog('login', 'Entrou no sistema'); }
     $('tela-login').classList.add('oculto');
     $('usuario').classList.remove('oculto');
-    const nome = { admin: 'Administrador', gestor: nomeBonito(perfil.nome), gerente: `Gerente ${estado.postoAtivo}`, caixa: `Caixa ${estado.postoAtivo}` }[perfil.papel] || perfil.nome;
+    const nome = { admin: 'Administrador', gestor: nomeBonito(perfil.nome), gerente: `Gerente ${estado.postoAtivo}`, caixa: `Caixa ${estado.postoAtivo}`, frentista: nomeBonito(perfil.nome) }[perfil.papel] || perfil.nome;
     $('usuario-nome').textContent = nome;
-    $('usuario-avatar').textContent = (perfil.papel === 'gestor' ? perfil.nome : perfil.papel).charAt(0).toUpperCase();
+    $('usuario-avatar').textContent = (['gestor', 'frentista'].includes(perfil.papel) ? perfil.nome : perfil.papel).charAt(0).toUpperCase();
     document.querySelectorAll('[data-hoje]').forEach(el => el.textContent = dataPorExtenso());
     document.querySelectorAll('[data-ola]').forEach(el => el.textContent = saudacao());
 
     if (perfil.papel === 'gestor' || perfil.papel === 'admin') abrirGestor();
     else if (perfil.papel === 'gerente') abrirGerente();
     else if (perfil.papel === 'caixa') abrirCaixa();
+    else if (perfil.papel === 'frentista') abrirFrentista();
     else { aviso('Perfil inválido. Fale com o gestor do sistema.', 'erro'); sair(); }
 }
 
