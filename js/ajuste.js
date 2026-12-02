@@ -14,7 +14,7 @@ export function abrirAjuste(posto) {
     fundo.innerHTML = `<div class="janela janela-carga janela-ajuste" role="dialog" aria-modal="true">
         <div class="janela-topo"><div><p class="saudacao-dia">Ajustar estoque</p><h2>${esc(posto)}</h2></div>
             <button type="button" class="botao-fechar" data-r="fechar" aria-label="Fechar">&times;</button></div>
-        <p class="dica">Preencha só o produto que vai corrigir. O próximo fechamento do caixa começa deste valor. O ajuste fica no histórico, no registro de atividades e aparece na evolução do estoque.</p>
+        <p class="dica">Preencha só o produto que vai corrigir. O próximo fechamento do caixa começa deste valor, e a evolução do estoque recomeça a conta daqui (a diferença até agora fica registrada como ajuste). Fica no histórico e no registro de atividades.</p>
         <form id="form-ajuste">
             <div class="ajuste-linhas">${prods.map(p => {
                 const r = info.valores?.[p]?.regua;

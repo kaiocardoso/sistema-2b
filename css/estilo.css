@@ -852,3 +852,4 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .fech-resumo { margin: 8px 0; font-weight: 700; }
 .evo-mes-caixa { margin: 6px 0 10px; max-width: 320px; }
 .carga-aviso-ok { background: var(--verde-claro); color: var(--verde-escuro); }
+.evo-ajuste b { color: #4B3590; }

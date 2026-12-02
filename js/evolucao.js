@@ -68,7 +68,7 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
                 if (!temValor(v.regua)) return;
                 const x = D(p, dia), rg = n(v.regua);
                 R[p].ajustes.push({ dia, ts: Number(ts), valor: rg, motivo: reg.motivo || '' });
-                x.regua = rg; R[p].ultimaRegua = rg; R[p].ultimaReguaTs = Number(ts);
+                x.regua = rg; x.ajusteDia = true; R[p].ultimaRegua = rg; R[p].ultimaReguaTs = Number(ts);
                 return;
             }
             const x = D(p, dia);
@@ -143,18 +143,26 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
             const base = (disponivelDia ?? 0) + x.entradas + Math.max(0, x.emp);
             livro += x.entradas + x.emp - x.vendas;
             let difAcum = null, difDia = null, pctDia = null;
-            if (x.regua !== null) {
+            let ajusteDelta = null;
+            if (x.regua !== null && x.ajusteDia) {
+                // ajuste do administrador: a conta recomeça do estoque informado (a diferença até aqui vira "ajuste")
+                ajusteDelta = x.regua - livro;
+                r.ajusteTotal = (r.ajusteTotal || 0) + ajusteDelta;
+                livro = x.regua; difAcum = 0; difDia = 0; pctDia = 0; difAnterior = 0;
+                disponivelDia = x.regua;
+            } else if (x.regua !== null) {
                 difAcum = x.regua - livro; difDia = difAcum - difAnterior; difAnterior = difAcum;
                 pctDia = base > 0 ? difDia / base : 0;
                 disponivelDia = x.regua;
             } else disponivelDia = livro;
-            return { d, ...x, esperado: livro, difAcum, difDia, pctDia, okDia: pctDia === null || Math.abs(pctDia) <= TOLERANCIA_ESTOQUE };
+            return { d, ...x, esperado: livro, difAcum, difDia, pctDia, ajusteDelta, okDia: pctDia === null || Math.abs(pctDia) <= TOLERANCIA_ESTOQUE };
         });
         // a última régua válida pode ter mudado (zero ignorado)
         if (r.ultimaRegua === 0 && r.estranhos.some(e => e.tipo === 'zero')) r.ultimaRegua = r.linhas.filter(l => l.regua !== null).at(-1)?.regua ?? null;
         // notas que chegaram depois do último fechamento ainda não estão na régua: ficam fora da comparação
         r.pendente = r.ultimaReguaTs === null ? 0 : r.notas.filter(x => x.chegada > r.ultimaReguaTs).reduce((t, x) => t + x.litros, 0);
-        r.esperado = r.inicial === null ? null : r.inicial + r.entradas - r.pendente + r.empEntrada - r.empSaida + r.devSemData - r.vendas;
+        r.ajusteTotal = r.ajusteTotal || 0;
+        r.esperado = r.inicial === null ? null : r.inicial + r.entradas - r.pendente + r.empEntrada - r.empSaida + r.devSemData - r.vendas + r.ajusteTotal;
         r.diferenca = r.esperado === null || r.ultimaRegua === null ? null : r.ultimaRegua - r.esperado;
         r.disponivel = (r.inicial || 0) + r.entradas + r.empEntrada;
         r.pct = r.diferenca === null || !r.disponivel ? null : r.diferenca / r.disponivel;
@@ -190,7 +198,7 @@ function conferir(ev) {
             if (Math.abs(a.difDia) > 300 && Math.abs(a.difDia + b.difDia) < 0.15 * Math.abs(a.difDia) && quieto(a) && quieto(b))
                 add('digitacao', a.d, `Régua do dia ${dataBR(a.d).slice(0, 5)} parece errada: ${sinal(a.difDia)} L e no dia seguinte ${sinal(b.difDia)} L, sem descarga. O total não muda.`);
         }
-        r.ajustes.forEach(a => add('ajuste', a.dia, `Ajuste do administrador em ${hora(a.ts)}: régua ${num(a.valor)} ${unidade(p)}${a.motivo ? ' (' + a.motivo + ')' : ''}.`));
+        r.ajustes.forEach(a => add('ajuste', a.dia, `Ajuste do administrador em ${hora(a.ts)}: estoque ${num(a.valor)} ${unidade(p)}${a.motivo ? ' (' + a.motivo + ')' : ''}. A conta recomeçou daqui.`));
         // 2) notas e empréstimos recebidos × descarga do caixa
         const ent = [...r.notas.map(x => ({ ...x, tipo: 'nota', ok: false })), ...r.empItens.map(x => ({ ...x, tipo: 'emp', ok: false }))];
         const desc = r.descargas.map(x => ({ ...x, ok: false }));
@@ -304,6 +312,7 @@ function resumoProduto(p, r) {
         ${r.devSemData ? linha('± Devoluções sem data registrada', sinal(r.devSemData) + ' L', '') : ''}
         ${r.pendente ? linha('− Notas depois do último fechamento', num(r.pendente) + ' L', '', 'ainda não aparecem na régua') : ''}
         ${linha('− Vendas', num(r.vendas) + ' L', 'evo-menos')}
+        ${r.ajusteTotal ? linha('± Ajustes de estoque (administrador)', sinal(r.ajusteTotal) + ' L', 'evo-ajuste', 'a conta recomeçou do estoque informado') : ''}
         ${linha('= Estoque esperado', num(Math.round(r.esperado)) + ' L', 'evo-total')}
         ${linha('Régua do último fechamento', r.ultimaRegua === null ? '–' : num(r.ultimaRegua) + ' L', 'evo-regua', r.ultimaReguaTs ? hora(r.ultimaReguaTs) + (max ? ` · ${Math.round(r.ultimaRegua / max * 100)}% do tanque` : '') : '')}
     </div>`;
@@ -318,7 +327,7 @@ function tabelaProduto(p, r) {
         <td>${l.emp ? sinal(l.emp) : '–'}</td>
         <td>${l.esperado === null ? '–' : num(Math.round(l.esperado))}</td>
         <td>${l.regua === null ? '<small>sem fechamento</small>' : num(l.regua)}</td>
-        <td>${l.difDia === null ? '–' : `${sinal(l.difDia)}<small>${pctTxt(l.pctDia)}</small>`}</td>
+        <td>${l.ajusteDelta !== null && l.ajusteDelta !== undefined ? `ajuste<small>${sinal(l.ajusteDelta)}</small>` : l.difDia === null ? '–' : `${sinal(l.difDia)}<small>${pctTxt(l.pctDia)}</small>`}</td>
         <td>${l.difAcum === null ? '–' : sinal(l.difAcum)}</td>
     </tr>`).join('');
     return `<details class="evo-detalhe"><summary>${icone('seta')} Dia a dia · ${rotulosProdutos[p]}</summary>
@@ -468,7 +477,7 @@ export function textoEvolucao(lista) {
         ev.produtos.forEach(p => {
             const r = ev.R[p];
             if (r.inicial === null) { L.push(`${rotulosProdutos[p]}: sem fechamento com régua`); return; }
-            L.push(`${rotulosProdutos[p]}: inicial ${num(r.inicial)} (${r.inicialDe}) | compras ${num(r.entradas)} em ${r.notas.length} nota(s)${r.descargaCaixa ? ` [caixas informaram descarga ${num(r.descargaCaixa)}]` : ''} | empr. +${num(r.empEntrada)} −${num(r.empSaida)}${r.devSemData ? ` | devol. sem data ${sinal(r.devSemData)}` : ''} ${r.pendente ? ` | notas após último fechamento −${num(r.pendente)}` : ''} | vendas ${num(r.vendas)} | esperado ${num(Math.round(r.esperado))} | régua ${r.ultimaRegua === null ? '-' : num(r.ultimaRegua)}${r.ultimaReguaTs ? ' em ' + hora(r.ultimaReguaTs) : ''} | DIF ${r.diferenca === null ? '-' : sinal(r.diferenca) + ' L (' + pctTxt(r.pct) + ')'} ${statusTxt(r)}`);
+            L.push(`${rotulosProdutos[p]}: inicial ${num(r.inicial)} (${r.inicialDe}) | compras ${num(r.entradas)} em ${r.notas.length} nota(s)${r.descargaCaixa ? ` [caixas informaram descarga ${num(r.descargaCaixa)}]` : ''} | empr. +${num(r.empEntrada)} −${num(r.empSaida)}${r.devSemData ? ` | devol. sem data ${sinal(r.devSemData)}` : ''} ${r.pendente ? ` | notas após último fechamento −${num(r.pendente)}` : ''} | vendas ${num(r.vendas)}${r.ajusteTotal ? ` | ajustes do administrador ${sinal(r.ajusteTotal)}` : ''} | esperado ${num(Math.round(r.esperado))} | régua ${r.ultimaRegua === null ? '-' : num(r.ultimaRegua)}${r.ultimaReguaTs ? ' em ' + hora(r.ultimaReguaTs) : ''} | DIF ${r.diferenca === null ? '-' : sinal(r.diferenca) + ' L (' + pctTxt(r.pct) + ')'} ${statusTxt(r)}`);
             if (r.notas.length) L.push(`   notas: ${r.notas.map(x => `${dataBR(x.dia).slice(0, 5)} ${num(x.litros)}L${x.numero ? ' NF' + x.numero : ''}`).join('; ')}`);
             L.push(`   dia a dia (dia: vendas/compras/empr./régua/dif.dia): ${r.linhas.filter(l => l.vendas || l.entradas || l.emp || l.regua !== null).map(l => `${dataBR(l.d).slice(0, 5)}: ${num(l.vendas)}/${num(l.entradas)}/${sinal(l.emp) || 0}/${l.regua === null ? '-' : num(l.regua)}/${l.difDia === null ? '-' : sinal(l.difDia)}${l.descarga && l.descarga !== l.entradas ? ` (caixa desc. ${num(l.descarga)})` : ''}`).join(' · ')}`);
         });
