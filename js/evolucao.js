@@ -481,9 +481,6 @@ export function textoEvolucao(lista) {
             if (r.notas.length) L.push(`   notas: ${r.notas.map(x => `${dataBR(x.dia).slice(0, 5)} ${num(x.litros)}L${x.numero ? ' NF' + x.numero : ''}`).join('; ')}`);
             L.push(`   dia a dia (dia: vendas/compras/empr./régua/dif.dia): ${r.linhas.filter(l => l.vendas || l.entradas || l.emp || l.regua !== null).map(l => `${dataBR(l.d).slice(0, 5)}: ${num(l.vendas)}/${num(l.entradas)}/${sinal(l.emp) || 0}/${l.regua === null ? '-' : num(l.regua)}/${l.difDia === null ? '-' : sinal(l.difDia)}${l.descarga && l.descarga !== l.entradas ? ` (caixa desc. ${num(l.descarga)})` : ''}`).join(' · ')}`);
         });
-        const pts = ev.pontos || [];
-        L.push(pts.length ? `Pontos a conferir (${pts.length}):` : 'Pontos a conferir: nenhum');
-        pts.forEach(x => L.push(`   - [${TIPOS_PONTO[x.tipo].titulo}] ${x.rot}: ${x.texto}`));
         L.push(abertos.length ? `Empréstimos em aberto: ${abertos.map(e => `${e.deve ? ev.posto + ' deve ' + num(e.falta) + 'L de ' + e.produto + ' ao ' + e.origem : e.destino + ' deve ' + num(e.falta) + 'L de ' + e.produto + ' a este posto'} (${e.data ? dataBR(e.data) : 'sem data'}${e.data && e.data >= ev.isoIni ? ', na conta' : ', antes do período'})`).join('; ')}` : 'Empréstimos em aberto: nenhum');
         L.push('');
     });
@@ -501,11 +498,8 @@ function imprimirEvolucao(lista) {
             if (r.inicial === null) return `<tr class="vazio"><td>${rotulosProdutos[p]}</td><td colspan="8">sem fechamento com régua</td></tr>`;
             return `<tr><td>${rotulosProdutos[p]}</td><td>${num(r.inicial)}</td><td>${num(r.entradas)}</td><td>${sinal(r.empEntrada - r.empSaida + r.devSemData) || '0'}</td><td>${num(r.vendas)}</td><td><b>${num(Math.round(r.esperado))}</b></td><td>${r.ultimaRegua === null ? '–' : num(r.ultimaRegua)}</td><td><b>${r.diferenca === null ? '–' : sinal(r.diferenca)}</b></td><td class="${r.ok ? '' : 'fora'}">${r.pct === null ? '–' : pctTxt(r.pct)} ${r.ok ? '' : '⚠'}</td></tr>`;
         }).join('');
-        const diasFora = ev.produtos.flatMap(p => (ev.R[p].linhas || []).filter(l => !l.okDia).map(l => `${dataBR(l.d).slice(0, 5)} ${rotulosProdutos[p]} ${sinal(l.difDia)} L (${pctTxt(l.pctDia)})`));
         return `<h3>${esc(ev.posto)}${ref && ev.isoIni !== ref.isoIni ? ` <small>(desde ${dataBR(ev.isoIni)})</small>` : ''}</h3>
             <table><thead><tr>${th('Produto')}${th('Inicial')}${th('Compras')}${th('Empr.')}${th('Vendas')}${th('Esperado')}${th('Régua')}${th('Diferença')}${th('%')}</tr></thead><tbody>${linhas}</tbody></table>
-            ${diasFora.length ? `<p class="obs"><b>Dias acima de 0,6%:</b> ${diasFora.map(esc).join('; ')}</p>` : ''}
-            ${(ev.pontos || []).length ? `<p class="obs"><b>Pontos a conferir:</b></p><ul class="obs">${ev.pontos.map(x => `<li><b>${esc(TIPOS_PONTO[x.tipo].titulo)}</b> · ${esc(x.rot)}: ${esc(x.texto)}</li>`).join('')}</ul>` : ''}
             <p class="obs"><b>Empréstimos em aberto:</b> ${abertos.length ? abertos.map(e => esc(e.deve ? `deve ${num(e.falta)} L de ${e.produto} ao ${e.origem}` : `${e.destino} deve ${num(e.falta)} L de ${e.produto}`) + ` (${e.data ? dataBR(e.data) : 'sem data'}${e.data && e.data >= ev.isoIni ? '' : ', fora da conta'})`).join('; ') : 'nenhum'}</p>`;
     }).join('');
     const area = document.createElement('div');
