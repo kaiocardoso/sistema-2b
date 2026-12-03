@@ -604,19 +604,23 @@
             <section data-aba="treino" class="secao tom-verde entrar" style="--i:4" data-secao="gestor-treino-equipe">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="usuario"></i></span>
-                    <span class="secao-titulos"><strong>Frentistas e andamento</strong><small>Quem já assistiu e os certificados</small></span>
+                    <span class="secao-titulos"><strong>Equipe e andamento</strong><small>Logins do portal, quem já assistiu e os certificados</small></span>
                     <span id="treino-equipe-resumo" class="chip chip-cinza secao-resumo"></span>
                     <i data-icone="seta" class="secao-seta"></i>
                 </button>
                 <div class="secao-corpo"><div class="secao-interno">
                     <div id="treino-admin-equipe" class="oculto sub-secao novo-emprestimo" data-secao="gestor-treino-cadastro" data-padrao="fechada">
-                        <button type="button" class="sub-cabeca botao-novo"><i data-icone="mais"></i> Cadastrar frentista <i data-icone="seta" class="secao-seta"></i></button>
+                        <button type="button" class="sub-cabeca botao-novo"><i data-icone="mais"></i> Cadastrar no portal <i data-icone="seta" class="secao-seta"></i></button>
                         <div class="secao-corpo"><div class="secao-interno">
                             <form id="form-frentista" class="pilha" autocomplete="off">
                                 <div><label class="rotulo" for="fr-nome">Nome completo</label><input id="fr-nome" class="campo" maxlength="80" required placeholder="Ex.: João da Silva"></div>
                                 <div class="grade-2">
                                     <div><label class="rotulo" for="fr-usuario">Usuário (para entrar)</label><input id="fr-usuario" class="campo" maxlength="30" required autocapitalize="none" spellcheck="false" placeholder="joao_silva"></div>
                                     <div><label class="rotulo" for="fr-posto">Posto</label><select id="fr-posto" class="campo"></select></div>
+                                </div>
+                                <div class="grade-2">
+                                    <div><label class="rotulo" for="fr-funcao">Função</label><select id="fr-funcao" class="campo"></select></div>
+                                    <p class="dica fr-dica">O login do portal é separado: o gerente continua usando o login de gerente no sistema e ganha um usuário próprio aqui para os cursos.</p>
                                 </div>
                                 <div><label class="rotulo" for="fr-senha">Senha inicial</label><input id="fr-senha" class="campo" minlength="6" required autocomplete="off" placeholder="Pelo menos 6 caracteres"></div>
                                 <button type="submit" class="botao botao-secundario botao-grande"><i data-icone="check"></i> Cadastrar</button>

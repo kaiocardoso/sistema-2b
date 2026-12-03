@@ -2,7 +2,7 @@
 // Sempre busca a versão mais nova na internet; a cópia guardada só é usada sem conexão.
 // Os dados do banco (Firebase) nunca são guardados aqui.
 
-const VERSAO = '2026-12-03-v49';
+const VERSAO = '2026-12-03-v50';
 const PREFIXO = 'postos2b:' + new URL(self.registration.scope).pathname + ':';
 const CACHE = PREFIXO + VERSAO;
 

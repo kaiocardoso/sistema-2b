@@ -62,15 +62,18 @@ export async function usuarioExiste(usuario) {
 }
 
 // sem a lista "postos": o frentista não tem acesso aos dados de estoque e vendas do posto
-const perfilFrentista = (usuario, nome, posto) => ({ papel: 'frentista', nome, usuario, posto });
+// Função no posto (só para identificar: frentista, gerente, caixa...). O login é sempre do portal,
+// separado do login de gerente/caixa do sistema, e não dá acesso a estoque e vendas.
+export const FUNCOES = { frentista: 'Frentista', gerente: 'Gerente', caixa: 'Caixa', outro: 'Outra função' };
+const perfilFrentista = (usuario, nome, posto, funcao = 'frentista') => ({ papel: 'frentista', nome, usuario, posto, funcao });
 
-export async function cadastrarFrentista({ usuario, nome, posto, senha }, quem) {
-    if (await usuarioExiste(usuario)) throw new Error('Já existe um frentista com este usuário. Escolha outro.');
+export async function cadastrarFrentista({ usuario, nome, posto, senha, funcao = 'frentista' }, quem) {
+    if (await usuarioExiste(usuario)) throw new Error('Já existe alguém com este usuário no portal. Escolha outro.');
     const versao = 1;
     await criarLogin(emailFrentista(usuario, versao), senha);
     await update(ref(db), {
-        [`perfis/${chavePerfil(emailFrentista(usuario, versao))}`]: perfilFrentista(usuario, nome, posto),
-        [`${T}/frentistas/${usuario}`]: { nome, posto, versao, ativo: true, criadoEm: serverTimestamp(), criadoPor: quem },
+        [`perfis/${chavePerfil(emailFrentista(usuario, versao))}`]: perfilFrentista(usuario, nome, posto, funcao),
+        [`${T}/frentistas/${usuario}`]: { nome, posto, funcao, versao, ativo: true, criadoEm: serverTimestamp(), criadoPor: quem },
         [`${T}/logins/${usuario}`]: versao
     });
 }
@@ -80,7 +83,7 @@ export async function redefinirSenha(f, senha) {
     const versao = Number(f.versao || 1) + 1;
     await criarLogin(emailFrentista(f.usuario, versao), senha);
     await update(ref(db), {
-        [`perfis/${chavePerfil(emailFrentista(f.usuario, versao))}`]: perfilFrentista(f.usuario, f.nome, f.posto),
+        [`perfis/${chavePerfil(emailFrentista(f.usuario, versao))}`]: perfilFrentista(f.usuario, f.nome, f.posto, f.funcao || 'frentista'),
         [`perfis/${chavePerfil(emailFrentista(f.usuario, f.versao || 1))}`]: null,
         [`${T}/frentistas/${f.usuario}/versao`]: versao,
         [`${T}/frentistas/${f.usuario}/ativo`]: true,
@@ -88,12 +91,13 @@ export async function redefinirSenha(f, senha) {
     });
 }
 
-export async function editarFrentista(f, nome, posto) {
+export async function editarFrentista(f, nome, posto, funcao = f.funcao || 'frentista') {
     const atualiza = {
         [`${T}/frentistas/${f.usuario}/nome`]: nome,
-        [`${T}/frentistas/${f.usuario}/posto`]: posto
+        [`${T}/frentistas/${f.usuario}/posto`]: posto,
+        [`${T}/frentistas/${f.usuario}/funcao`]: funcao
     };
-    if (f.ativo !== false) atualiza[`perfis/${chavePerfil(emailFrentista(f.usuario, f.versao || 1))}`] = perfilFrentista(f.usuario, nome, posto);
+    if (f.ativo !== false) atualiza[`perfis/${chavePerfil(emailFrentista(f.usuario, f.versao || 1))}`] = perfilFrentista(f.usuario, nome, posto, funcao);
     await update(ref(db), atualiza);
 }
 

@@ -5,7 +5,7 @@ import {
     buscarCursos, salvarCurso, excluirCurso, novoIdCurso, novoIdAula, aulasEmOrdem, andamento, idYoutube, capaYoutube,
     buscarFrentistas, cadastrarFrentista, redefinirSenha, editarFrentista, desligarFrentista, limparUsuario,
     buscarProgresso, buscarCertificados, buscarTodoProgresso, buscarTodosCertificados,
-    questoesEmOrdem, notaMinima, buscarProvas, buscarTodasProvas,
+    questoesEmOrdem, notaMinima, FUNCOES, buscarProvas, buscarTodasProvas,
     buscarAvisos, salvarAviso, excluirAviso, novoIdAviso, buscarTodosVistos, avisoValido
 } from "./treino-dados.js";
 import { abrirAula, imprimirCertificado, pctTxt, abrirAviso } from "./treino.js";
@@ -433,6 +433,7 @@ function editarCurso(curso) {
 // ---------- Equipe ----------
 function prepararCadastro() {
     $('fr-posto').innerHTML = Object.keys(slugPostos).map(p => `<option>${esc(p)}</option>`).join('');
+    $('fr-funcao').innerHTML = Object.entries(FUNCOES).map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
     let usuarioMexido = false;
     $('fr-usuario').oninput = () => { usuarioMexido = true; $('fr-usuario').value = limparUsuario($('fr-usuario').value); };
     $('fr-nome').oninput = () => {
@@ -450,7 +451,7 @@ function prepararCadastro() {
         if (senha.length < 6) return aviso('A senha precisa ter pelo menos 6 caracteres.', 'erro');
         await comEspera(e.submitter, async () => {
             try {
-                await cadastrarFrentista({ usuario, nome, posto, senha }, estado.perfil.nome);
+                await cadastrarFrentista({ usuario, nome, posto, senha, funcao: $('fr-funcao').value }, estado.perfil.nome);
                 registrarLog('treino_frentista', `Cadastrou o frentista ${nome} (${usuario}) no ${posto}`, { posto });
                 await mostrarAcesso(nome, usuario, senha, 'Frentista cadastrado!');
                 $('form-frentista').reset(); usuarioMexido = false;
@@ -494,7 +495,7 @@ function desenharEquipeGestor() {
     const verDesligados = $('treino-desligados').checked;
     const lista = equipe.filter(f => (!posto || f.posto === posto) && (verDesligados || f.ativo !== false));
     const ativos = equipe.filter(f => f.ativo !== false);
-    $('treino-equipe-resumo').textContent = `${ativos.length} frentista${ativos.length === 1 ? '' : 's'}`;
+    $('treino-equipe-resumo').textContent = `${ativos.length} no portal`;
     $('treino-equipe').innerHTML = desenharEquipe(lista, { admin: ehAdmin(), mostrarPosto: !posto });
 }
 
@@ -509,7 +510,7 @@ export function desenharEquipe(lista, { admin = false, mostrarPosto = false } = 
         return `<details class="frentista ${f.ativo === false ? 'desligado' : ''}">
             <summary>
                 <span class="avatar">${esc(String(f.nome).charAt(0))}</span>
-                <span class="frentista-nome"><strong>${esc(f.nome)}</strong><small>${mostrarPosto ? esc(f.posto) + ' · ' : ''}usuário: ${esc(f.usuario)}${f.ativo === false ? ' · desligado' : ''}</small></span>
+                <span class="frentista-nome"><strong>${esc(f.nome)}</strong><small>${f.funcao && f.funcao !== 'frentista' ? `<b class="funcao-tag">${esc(FUNCOES[f.funcao] || f.funcao)}</b> · ` : ''}${mostrarPosto ? esc(f.posto) + ' · ' : ''}usuário: ${esc(f.usuario)}${f.ativo === false ? ' · desligado' : ''}</small></span>
                 <span class="frentista-progresso"><span class="curso-progresso"><span style="width:${pctTxt(pctGeral)}"></span></span><small>${feitos} de ${publicados.length} curso${publicados.length === 1 ? '' : 's'}</small></span>
             </summary>
             <div class="frentista-detalhe">
@@ -520,7 +521,7 @@ export function desenharEquipe(lista, { admin = false, mostrarPosto = false } = 
                         ${cert ? `<button type="button" class="botao botao-claro botao-mini" data-cert-u="${esc(f.usuario)}" data-cert-c="${esc(c.id)}" title="Certificado de ${dataCurta(cert.em)}">${icone('medalha')} Certificado</button>` : ''}</li>`;
                 }).join('')}</ul>` : '<p class="vazio-lista">Nenhum curso publicado.</p>'}
                 ${admin ? `<div class="acoes frentista-acoes">
-                    <button type="button" class="botao botao-claro botao-mini" data-f="editar" data-u="${esc(f.usuario)}">${icone('lapis')} Nome / posto</button>
+                    <button type="button" class="botao botao-claro botao-mini" data-f="editar" data-u="${esc(f.usuario)}">${icone('lapis')} Nome / posto / função</button>
                     <button type="button" class="botao botao-claro botao-mini" data-f="senha" data-u="${esc(f.usuario)}">${f.ativo === false ? 'Reativar com nova senha' : 'Nova senha'}</button>
                     ${f.ativo === false ? '' : `<button type="button" class="botao botao-claro botao-mini perigo" data-f="desligar" data-u="${esc(f.usuario)}">Desligar</button>`}
                 </div>` : ''}
@@ -582,15 +583,16 @@ function pedirSenha(f) {
 }
 
 function editarDados(f) {
-    janelaSimples(f.nome, 'Nome e posto',
+    janelaSimples(f.nome, 'Nome, posto e função',
         `<div><label class="rotulo" for="fr-ed-nome">Nome</label><input id="fr-ed-nome" class="campo" maxlength="80" required value="${esc(f.nome)}"></div>
-        <div><label class="rotulo" for="fr-ed-posto">Posto</label><select id="fr-ed-posto" class="campo">${Object.keys(slugPostos).map(p => `<option ${p === f.posto ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>`,
+        <div><label class="rotulo" for="fr-ed-posto">Posto</label><select id="fr-ed-posto" class="campo">${Object.keys(slugPostos).map(p => `<option ${p === f.posto ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
+        <div><label class="rotulo" for="fr-ed-funcao">Função</label><select id="fr-ed-funcao" class="campo">${Object.entries(FUNCOES).map(([v, t]) => `<option value="${v}" ${v === (f.funcao || 'frentista') ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`,
         async (fechar) => {
             const nome = $('fr-ed-nome').value.trim().replace(/\s+/g, ' ').toUpperCase();
             const posto = $('fr-ed-posto').value;
             if (nome.length < 3) return aviso('Escreva o nome.', 'erro');
             try {
-                await editarFrentista(f, nome, posto);
+                await editarFrentista(f, nome, posto, $('fr-ed-funcao').value);
                 registrarLog('treino_frentista', `Alterou o frentista ${f.usuario}: ${nome}, ${posto}`, { posto });
                 aviso('Dados atualizados!'); fechar(); carregarTreinoGestor();
             } catch (err) { aviso('Não foi salvo: ' + err.message, 'erro'); }

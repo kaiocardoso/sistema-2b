@@ -1052,3 +1052,5 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .cur-alt > span { font-weight: 900; width: 16px; color: var(--texto-3); }
 .cur-alt .campo { flex: 1; }
 .prova-questao legend { line-height: 1.35; }
+.funcao-tag { color: #6239C2; font-weight: 800; }
+.fr-dica { align-self: end; margin: 0 0 6px; }
