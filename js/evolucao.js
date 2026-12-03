@@ -1,6 +1,6 @@
 // Evolução do estoque: estoque inicial + notas recebidas ± empréstimos − vendas = estoque esperado,
 // comparado com a régua dos fechamentos. Começa em INICIO_EVOLUCAO (quando todos os postos já usavam o sistema).
-import { configPostos, rotulosProdutos, getProdutosPermitidos, INICIO_EVOLUCAO, inicioEvolucao, TOLERANCIA_ESTOQUE, diaDasVendasPelaHora, unidade } from "./config.js";
+import { configPostos, rotulosProdutos, getProdutosPermitidos, INICIO_EVOLUCAO, inicioEvolucao, TOLERANCIA_ESTOQUE, diaDasVendasPelaHora, unidade, ehManual } from "./config.js";
 import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico, registrarDescarga } from "./dados.js";
 import { novoRascunhoCarga, recebidoPorProduto } from "./cargas.js";
 import { produtoPelaDescricao } from "./xml-cargas.js";
@@ -23,7 +23,7 @@ const diaDaDataHora = (s) => {
 const PROD_EMPRESTIMO = { 'DIESEL S-10': 's10', 'DIESEL S-500': 's500', 'GAS. COMUM': 'comum', 'GAS. ADITIVADA': 'vpower', 'ETANOL': 'etanol' };
 const produtoEmprestimo = (txt) => PROD_EMPRESTIMO[String(txt || '').toUpperCase().trim()] || produtoPelaDescricao(txt);
 
-export const produtosEvolucao = (posto) => getProdutosPermitidos(posto).filter(p => p !== 'arla_b');
+export const produtosEvolucao = (posto) => getProdutosPermitidos(posto).filter(p => !ehManual(p));
 
 // "2026-11-14T10:30" → milissegundos
 const msDaDataHora = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; };

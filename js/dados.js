@@ -1,6 +1,6 @@
 // Estado da sessão + leitura e gravação no banco
 import { db, auth, ref, set, get, update, push, serverTimestamp, onValue, query, orderByChild, orderByKey, equalTo, startAt, endAt, limitToLast, CAMINHO } from "./firebase.js";
-import { configPostos, DOMINIO_LOGIN, LOGIN_ADMIN, diaDasVendasPelaHora } from "./config.js";
+import { configPostos, DOMINIO_LOGIN, LOGIN_ADMIN, diaDasVendasPelaHora, ehManual } from "./config.js";
 
 export const estado = {
     perfil: null,            // { papel, nome, postos, todos }
@@ -316,7 +316,7 @@ export async function cargaGravada(posto, id) {
 export function entradasCaixa(posto, id, c) {
     const out = {};
     if (!c || c.status === 'cancelada' || c.status === 'a_caminho') return out;
-    const fisico = (itens) => Object.fromEntries(Object.entries(itens || {}).filter(([, l]) => Number(l) > 0).map(([p, l]) => [p, Number(l)]));
+    const fisico = (itens) => Object.fromEntries(Object.entries(itens || {}).filter(([p, l]) => Number(l) > 0 && !ehManual(p)).map(([p, l]) => [p, Number(l)]));
     if (c.descargas) Object.entries(c.descargas).forEach(([k, d]) => { const itens = fisico(d.itens); if (d.data && Object.keys(itens).length) out[`${CAMINHO.descargas}/${posto}/${id}_${k}`] = { data: d.data, itens }; });
     else if (c.recebimento?.data) { const itens = fisico(c.itens); if (Object.keys(itens).length) out[`${CAMINHO.descargas}/${posto}/${id}_r`] = { data: c.recebimento.data, itens }; }
     return out;

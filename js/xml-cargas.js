@@ -49,6 +49,7 @@ function lerNFe(doc) {
     const chave = so(inf.getAttribute('Id'));
     const dest = so(txt(doc.getElementsByTagName('dest')[0], 'CNPJ'));
     const itens = [];
+    let temArla = false;
     Array.from(doc.getElementsByTagName('det')).forEach(det => {
         const prod = det.getElementsByTagName('prod')[0];
         const comb = det.getElementsByTagName('comb')[0];
@@ -58,6 +59,7 @@ function lerNFe(doc) {
         const un = txt(prod, 'uCom').toUpperCase();
         const emLitros = /^(L|LT|LTS|LITRO|LITROS)$/.test(un) || /^L\b/.test(un);
         let aviso = '';
+        if (produto === 'arla_g' || produto === 'arla_b') { temArla = true; return; }   // ARLA não entra pelas notas (descarga manual no caixa)
         if (produto === 'arla_g' || produto === 'arla_b') {
             // ARLA: a granel em litros; balde/galão em unidades
             if (!emLitros && /^(UN|UND|UNID|BD|BALDE|GL|GALAO|CX|PC)/.test(un)) produto = 'arla_b';
@@ -67,6 +69,7 @@ function lerNFe(doc) {
         if (/M3|M³/.test(un)) litros *= 1000;
         itens.push({ produto, litros: Math.round(litros), descricao: txt(prod, 'xProd'), ...(aviso ? { aviso } : {}) });
     });
+    if (temArla && !itens.length) return { soArla: true, numero: txt(doc.getElementsByTagName('ide')[0], 'nNF') };
     return {
         dhEmi: (txt(doc.getElementsByTagName('ide')[0], 'dhEmi') || '').slice(0, 16),
         tipo: 'nfe', chave, numero: txt(doc.getElementsByTagName('ide')[0], 'nNF'),
@@ -112,6 +115,7 @@ export function lerXML(texto, nomeArquivo = '') {
     if (doc.getElementsByTagName('infNFe').length && doc.getElementsByTagName('det').length) c = lerNFe(doc);
     else if (doc.getElementsByTagName('infCte').length) c = lerCTe(doc);
     else return { erro: 'Não é NF-e nem CT-e', nomeArquivo };
+    if (c.soArla) return { erro: `nota ${c.numero} é só de ARLA: não é lançada (a descarga do ARLA é digitada no fechamento do caixa)`, nomeArquivo };
     c.nomeArquivo = nomeArquivo;
     c.posto = cnpjPostos[c.cnpjDestino] || '';
     if (!c.posto) c.aviso = `CNPJ de destino ${c.cnpjDestino} não é de nenhum posto cadastrado`;

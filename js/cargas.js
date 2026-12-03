@@ -7,7 +7,7 @@ import { lerXML, numeroDaChave } from "./xml-cargas.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
 import { icone } from "./icones.js";
 
-const PRODUTOS_CARGA = ['s10', 's500', 'comum', 'vpower', 'etanol', 'arla_g', 'arla_b'];
+const PRODUTOS_CARGA = ['s10', 's500', 'comum', 'vpower', 'etanol'];   // ARLA não é lançado por nota (descarga manual no caixa)
 const STATUS = { a_caminho: 'A caminho', parcial: 'Descarga parcial', recebida: 'Recebida', cancelada: 'Cancelada' };
 const ORIGEM = { nfe: 'NF-e', cte: 'CT-e', manual: 'Manual' };
 

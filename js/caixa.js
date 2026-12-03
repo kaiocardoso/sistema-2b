@@ -1,5 +1,5 @@
 // Tela do caixa / pista: encerrantes e fechamento de turno
-import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade, HORA_VIRADA_DO_DIA, diaDasVendasPelaHora, turnosDo } from "./config.js";
+import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade, HORA_VIRADA_DO_DIA, diaDasVendasPelaHora, turnosDo, ehManual } from "./config.js";
 import { estado, salvarPosto, escutarDados, buscarHistorico, analisarHistorico, registrarLog, buscarDescargasCaixa, ajustesDoHistorico } from "./dados.js";
 import { $, esc, num, temValor, agoraFormatado, aviso, comEspera, hojeISO, dataBR, diaDaSemana } from "./util.js";
 import { icone } from "./icones.js";
@@ -83,7 +83,7 @@ function atualizarDescargas(forcar = false) {
     });
     produtos.forEach(p => {
         const el = $(`${p}-des`);
-        if (!el || correcao) return;
+        if (!el || correcao || ehManual(p)) return;   // ARLA: descarga digitada à mão
         if (forcar || el.value === '' || el.dataset.auto === '1') { const t = soma[p] || 0; el.value = t ? String(t) : ''; el.dataset.auto = '1'; calcularLinha(p); }
     });
 }

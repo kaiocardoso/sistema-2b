@@ -100,6 +100,9 @@ export function getProdutosPermitidos(posto) {
     return base;
 }
 
+// ARLA fica fora das notas e da evolução do estoque: a descarga dele é digitada à mão no fechamento do caixa
+export const PRODUTOS_SO_MANUAL = ['arla_g', 'arla_b'];
+export const ehManual = (p) => PRODUTOS_SO_MANUAL.includes(p);
 export const unidade = (p) => p === 'arla_b' ? 'un' : 'L';
 
 // Fechamentos salvos da meia-noite até esta hora (inclusive, ex.: 04:00) contam para o dia anterior
