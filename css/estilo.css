@@ -981,3 +981,74 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
     #certificado-impressao .cert-codigo { position: absolute; bottom: -6mm; left: 0; right: 0; font-size: 8pt; color: #8A807A; }
 }
 #treino-admin-equipe { margin-bottom: 14px; }
+
+/* ---------------- Portal do Frentista: anúncios, prova e painel ---------------- */
+.avisos-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.aviso-card { display: flex; flex-direction: column; text-align: left; padding: 0; border: 1.5px solid var(--borda); border-radius: 16px; background: #fff; overflow: hidden; cursor: pointer; font-family: inherit; color: var(--texto); transition: transform .2s var(--transicao), box-shadow .2s; }
+.aviso-card:hover { transform: translateY(-2px); box-shadow: var(--sombra-forte); }
+.aviso-card.destaque { border-color: var(--amarelo); box-shadow: 0 0 0 3px rgba(253, 201, 47, .25); }
+.aviso-card-img { position: relative; display: block; aspect-ratio: 16 / 9; background: #2A2421 center / cover no-repeat; }
+.aviso-card-info { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
+.aviso-card-info strong { font-size: 1.02rem; font-weight: 900; }
+.aviso-card-topo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.aviso-card-topo small { color: var(--texto-3); font-weight: 700; margin-left: auto; }
+.aviso-card-texto { color: var(--texto-2); font-size: .86rem; }
+.janela-aviso { max-width: 680px; }
+.janela-aviso .acoes { display: flex; justify-content: flex-end; margin-top: 14px; }
+.aviso-imagem { display: block; width: 100%; max-height: 70vh; object-fit: contain; border-radius: 14px; background: #F6F3F0; margin-top: 8px; }
+.aviso-texto { white-space: pre-line; margin-top: 12px; font-size: 1.02rem; line-height: 1.55; overflow-wrap: anywhere; }
+.aviso-texto a { color: var(--vermelho-escuro); font-weight: 700; }
+
+.curso-prova { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: #FFF6DA; border: 1.5px solid var(--amarelo); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; color: #6B4A00; }
+.curso-prova > svg { width: 30px; height: 30px; flex: none; }
+.curso-prova > span { flex: 1; min-width: 170px; display: flex; flex-direction: column; }
+.curso-prova small { color: var(--texto-2); }
+.janela-prova { max-width: 720px; }
+.prova { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.prova-questao { border: 1.5px solid var(--borda); border-radius: 14px; padding: 12px 14px; margin: 0; display: flex; flex-direction: column; gap: 6px; background: #fff; }
+.prova-questao.falta { border-color: var(--vermelho); background: #FFF5F5; }
+.prova-questao legend { padding: 0 4px; font-weight: 800; font-size: 1rem; }
+.prova-alt { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 10px; border: 1.5px solid transparent; cursor: pointer; }
+.prova-alt:hover { background: #F8F5F2; }
+.prova-alt:has(input:checked) { border-color: var(--azul, #2563eb); background: #EEF4FF; }
+.prova-alt input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.prova .acoes { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.prova-resultado { text-align: center; padding: 18px 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.prova-nota { font-size: 3rem; font-weight: 900; color: var(--vermelho-escuro); line-height: 1; }
+.prova-resultado.ok .prova-nota { color: var(--verde-escuro); }
+.prova-resultado .acoes { margin-top: 8px; }
+
+.painel-postos { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.painel-posto { display: flex; flex-direction: column; gap: 6px; text-align: left; border: 1.5px solid var(--borda); border-radius: 16px; background: #fff; padding: 12px 14px; cursor: pointer; font-family: inherit; color: var(--texto); }
+.painel-posto:hover { border-color: var(--borda-forte); box-shadow: var(--sombra-forte); }
+.painel-posto-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.painel-posto-topo strong { font-weight: 900; }
+.painel-posto-topo b { font-size: 1.6rem; font-weight: 900; }
+.painel-posto .curso-progresso { margin: 0; }
+.painel-posto small { color: var(--texto-2); }
+.painel-cursos { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; border-top: 1px dashed var(--borda); padding-top: 6px; }
+.painel-cursos > span { display: flex; justify-content: space-between; gap: 8px; font-size: .82rem; }
+.painel-cursos i { font-style: normal; color: var(--texto-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.painel-cursos em { font-style: normal; font-weight: 800; }
+.bom { color: var(--verde-escuro); } .medio { color: #A86A00; } .baixo { color: var(--vermelho-escuro); }
+.tabela-rolagem { overflow-x: auto; margin-top: 14px; }
+.tabela-painel { width: 100%; border-collapse: collapse; font-size: .88rem; background: #fff; border-radius: 12px; overflow: hidden; }
+.tabela-painel th, .tabela-painel td { padding: 8px 10px; border-bottom: 1px solid var(--borda); text-align: center; white-space: nowrap; }
+.tabela-painel thead th { background: #F6F3F0; font-weight: 800; font-size: .78rem; }
+.tabela-painel tbody th { text-align: left; font-weight: 700; white-space: normal; min-width: 140px; }
+.tabela-painel td { font-weight: 900; }
+.tabela-painel td small { display: block; font-weight: 600; color: var(--texto-3); font-size: .72rem; }
+.treino-botoes { flex-direction: row; flex-wrap: wrap; }
+.treino-capa.sem-capa { display: grid; place-items: center; background: #F6F3F0; color: var(--texto-3); }
+.treino-capa.sem-capa svg { width: 26px; height: 26px; }
+.av-previa img { display: block; max-width: 100%; max-height: 240px; border-radius: 12px; margin-bottom: 6px; }
+.av-postos { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
+.pilha-pequena { display: flex; flex-direction: column; gap: 6px; justify-content: flex-end; }
+.cur-questoes { display: flex; flex-direction: column; gap: 10px; }
+.cur-questao { border: 1.5px solid var(--borda); border-radius: 12px; padding: 10px; background: #FCFAF8; display: flex; flex-direction: column; gap: 6px; }
+.cur-questao-topo { display: flex; justify-content: space-between; align-items: center; }
+.cur-alt { display: flex; align-items: center; gap: 8px; }
+.cur-alt input[type="radio"] { width: 18px; height: 18px; flex: none; }
+.cur-alt > span { font-weight: 900; width: 16px; color: var(--texto-3); }
+.cur-alt .campo { flex: 1; }
+.prova-questao legend { line-height: 1.35; }

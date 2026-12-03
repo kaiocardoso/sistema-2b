@@ -2,7 +2,11 @@
 import { ASSINATURA_CERTIFICADO } from "./config.js";
 import { estado, registrarLog } from "./dados.js";
 import { trocarMinhaSenha } from "./firebase.js";
-import { buscarCursos, buscarProgresso, buscarCertificados, marcarAssistida, emitirCertificado, aulasEmOrdem, andamento, capaYoutube } from "./treino-dados.js";
+import {
+    buscarCursos, buscarProgresso, buscarCertificados, marcarAssistida, emitirCertificado, aulasEmOrdem, andamento, capaYoutube,
+    buscarProvas, questoesEmOrdem, notaMinima, corrigirProva, registrarTentativa,
+    buscarAvisos, avisoValido, buscarMeusVistos, marcarVisto
+} from "./treino-dados.js";
 import { $, esc, aviso, comEspera } from "./util.js";
 import { icone } from "./icones.js";
 
@@ -132,8 +136,30 @@ export function imprimirCertificado(cert, posto = '') {
     if (img.complete) setTimeout(ir, 100); else { img.onload = ir; img.onerror = ir; }
 }
 
+// ---------- Anúncios e informações ----------
+const linkar = (t) => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+export function conteudoAviso(a) {
+    return `${a.imagem ? `<img class="aviso-imagem" src="${esc(a.imagem)}" alt="">` : ''}
+        ${a.video ? `<div class="aula-video"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(a.video)}?rel=0&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="${esc(a.titulo)}"></iframe></div>` : ''}
+        ${a.texto ? `<div class="aviso-texto">${linkar(a.texto)}</div>` : ''}`;
+}
+// abre o anúncio em tela cheia; aoVer() marca como visto
+export function abrirAviso(a, { aoVer = null, primeiro = false } = {}) {
+    const fundo = document.createElement('div');
+    fundo.className = 'janela-fundo';
+    fundo.innerHTML = `<div class="janela janela-aviso ${a.tipo === 'info' ? 'info' : ''}" role="dialog" aria-modal="true">
+        <div class="janela-topo"><div><p class="saudacao-dia">${a.tipo === 'info' ? 'Informação' : primeiro ? 'Anúncio em destaque' : 'Anúncio'} · Rede 2B</p><h2>${esc(a.titulo)}</h2></div>
+            <button type="button" class="botao-fechar" data-r="fechar" aria-label="Fechar">&times;</button></div>
+        ${conteudoAviso(a)}
+        <div class="acoes"><button type="button" class="botao botao-primario" data-r="fechar">${primeiro ? 'Entrar no portal' : 'Fechar'}</button></div></div>`;
+    document.body.appendChild(fundo);
+    fundo.addEventListener('click', (e) => { if (e.target === fundo || e.target.closest('[data-r="fechar"]')) fundo.remove(); });
+    try { aoVer?.(); } catch (e) { /* */ }
+    return fundo;
+}
+
 // ---------- Tela do frentista ----------
-let cursos = [], progresso = {}, certificados = {};
+let cursos = [], progresso = {}, certificados = {}, provas = {}, avisos = [], vistos = {};
 
 export async function abrirFrentista() {
     $('tela-frentista').classList.remove('oculto');
@@ -149,25 +175,74 @@ export async function abrirFrentista() {
         if (b) imprimirCertificado(certificados[b.dataset.cert], estado.postoAtivo);
     };
     $('frentista-senha').onclick = trocarSenha;
+    const clicarAviso = (e) => {
+        const b = e.target.closest('[data-aviso]');
+        if (!b) return;
+        const a = avisos.find(x => x.id === b.dataset.aviso);
+        if (a) abrirAviso(a, { aoVer: () => verAviso(a) });
+    };
+    $('frentista-avisos').onclick = clicarAviso;
+    $('frentista-infos').onclick = clicarAviso;
     await carregarFrentista();
+    mostrarDestaque();
 }
 
 async function carregarFrentista() {
     const u = estado.perfil.usuario;
     $('frentista-cursos').innerHTML = '<div class="esqueleto esqueleto-grande"></div><div class="esqueleto esqueleto-grande"></div>';
     try {
-        [cursos, progresso, certificados] = await Promise.all([buscarCursos(), buscarProgresso(u), buscarCertificados(u)]);
+        [cursos, progresso, certificados, provas, avisos, vistos] = await Promise.all([
+            buscarCursos(), buscarProgresso(u), buscarCertificados(u), buscarProvas(u).catch(() => ({})),
+            buscarAvisos().catch(() => []), buscarMeusVistos(u).catch(() => ({}))]);
     } catch (e) {
         console.error(e);
         $('frentista-cursos').innerHTML = '<p class="vazio-lista">Não foi possível carregar os cursos. Verifique a internet e toque em Atualizar.</p>';
         return;
     }
     cursos = cursos.filter(c => c.ativo !== false && aulasEmOrdem(c).length);
+    avisos = avisos.filter(a => avisoValido(a, estado.postoAtivo));
     desenharFrentista();
 }
 
+async function verAviso(a) {
+    if (vistos[a.id]) return;
+    vistos[a.id] = Date.now();
+    desenharAvisos();
+    try { await marcarVisto(estado.perfil.usuario, a.id); } catch (e) { console.warn('visto não salvo', e); }
+}
+
+// O anúncio em destaque é a primeira coisa que aparece ao abrir o portal (uma vez por entrada)
+function mostrarDestaque() {
+    const d = avisos.find(a => a.destaque && a.tipo !== 'info');
+    if (!d) return;
+    const chave = 'portal-destaque-' + d.id;
+    try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, '1'); } catch (e) { /* */ }
+    abrirAviso(d, { aoVer: () => verAviso(d), primeiro: true });
+}
+
+function cartaoAviso(a) {
+    const novo = !vistos[a.id];
+    return `<button type="button" class="aviso-card ${a.destaque ? 'destaque' : ''}" data-aviso="${esc(a.id)}">
+        ${a.imagem ? `<span class="aviso-card-img" style="background-image:url('${esc(a.imagem)}')"></span>` : a.video ? `<span class="aviso-card-img" style="background-image:url('${capaYoutube(a.video)}')"><span class="curso-play">${icone('play')}</span></span>` : ''}
+        <span class="aviso-card-info">
+            <span class="aviso-card-topo">${novo ? '<span class="chip chip-vermelho">Novo</span>' : ''}${a.destaque ? '<span class="chip chip-amarelo">Destaque</span>' : ''}<small>${new Date(Number(a.criadoEm || Date.now())).toLocaleDateString('pt-BR')}</small></span>
+            <strong>${esc(a.titulo)}</strong>
+            ${a.texto ? `<small class="aviso-card-texto">${esc(a.texto.slice(0, 140))}${a.texto.length > 140 ? '…' : ''}</small>` : ''}
+        </span></button>`;
+}
+
+function desenharAvisos() {
+    const anuncios = avisos.filter(a => a.tipo !== 'info'), infos = avisos.filter(a => a.tipo === 'info');
+    const novos = anuncios.filter(a => !vistos[a.id]).length;
+    $('frentista-avisos-resumo').textContent = novos ? `${novos} novo${novos > 1 ? 's' : ''}` : '';
+    $('frentista-avisos-resumo').classList.toggle('oculto', !novos);
+    $('frentista-avisos').innerHTML = anuncios.length ? anuncios.map(cartaoAviso).join('') : '<p class="vazio-lista">Nenhum anúncio no momento.</p>';
+    $('frentista-infos').innerHTML = infos.length ? infos.map(cartaoAviso).join('') : '<p class="vazio-lista">Nenhuma informação publicada ainda.</p>';
+}
+
 function desenharFrentista() {
-    const lista = cursos.map(c => ({ c, a: andamento(c, progresso) }));
+    desenharAvisos();
+    const lista = cursos.map(c => ({ c, a: andamento(c, progresso, provas) }));
     const feitos = lista.filter(x => x.a.completo).length;
     $('frentista-resumo').textContent = cursos.length ? `${feitos} de ${cursos.length} concluído${cursos.length > 1 ? 's' : ''}` : '';
     $('frentista-cursos').innerHTML = lista.length ? lista.map(({ c, a }) => {
@@ -179,7 +254,7 @@ function desenharFrentista() {
                 ${c.descricao ? `<small>${esc(c.descricao)}</small>` : ''}
                 <span class="curso-meta">${a.total} aula${a.total > 1 ? 's' : ''}${c.horas ? ' · ' + horasTxt(c.horas) : ''}</span>
                 <span class="curso-progresso"><span style="width:${pctTxt(a.pct)}"></span></span>
-                <span class="curso-estado">${a.completo ? `${icone('medalha')} Concluído` : a.feitas ? `${a.feitas} de ${a.total} aulas · continuar` : 'Começar'}</span>
+                <span class="curso-estado">${a.completo ? `${icone('medalha')} Concluído` : a.faltaProva ? `${icone('lapis')} Falta a prova` : a.feitas ? `${a.feitas} de ${a.total} aulas · continuar` : 'Começar'}</span>
             </span>
         </button>`;
     }).join('') : '<p class="vazio-lista">Nenhum curso disponível ainda. Quando o responsável pelos treinamentos publicar, eles aparecem aqui.</p>';
@@ -187,7 +262,7 @@ function desenharFrentista() {
     const certs = Object.entries(certificados).sort((a, b) => (b[1].em || 0) - (a[1].em || 0));
     $('frentista-certificados').innerHTML = certs.length ? certs.map(([id, c]) => `<div class="cert-item">
         <span class="cert-item-icone">${icone('medalha')}</span>
-        <span><strong>${esc(c.curso)}</strong><small>Concluído em ${dataExtenso(c.em)}${c.horas ? ' · ' + horasTxt(c.horas) : ''}</small></span>
+        <span><strong>${esc(c.curso)}</strong><small>Concluído em ${dataExtenso(c.em)}${c.horas ? ' · ' + horasTxt(c.horas) : ''}${c.nota !== undefined ? ` · nota ${c.nota}` : ''}</small></span>
         <button type="button" class="botao botao-secundario botao-mini" data-cert="${esc(id)}">${icone('baixar')} Baixar</button></div>`).join('')
         : '<p class="vazio-lista">Conclua um curso para ganhar o certificado.</p>';
 }
@@ -204,14 +279,18 @@ function abrirCurso(idCurso) {
 
     const desenhar = () => {
         const aulas = aulasEmOrdem(curso);
-        const a = andamento(curso, progresso);
+        const a = andamento(curso, progresso, provas);
         const cert = certificados[curso.id];
+        const nq = questoesEmOrdem(curso).length;
         fundo.innerHTML = `<div class="janela janela-curso" role="dialog" aria-modal="true">
             <div class="janela-topo"><div><p class="saudacao-dia">Curso${curso.horas ? ' · ' + horasTxt(curso.horas) : ''}</p><h2>${esc(curso.titulo)}</h2></div>
                 <button type="button" class="botao-fechar" data-r="fechar" aria-label="Fechar">&times;</button></div>
             ${curso.descricao ? `<p class="dica">${esc(curso.descricao)}</p>` : ''}
-            <div class="curso-andamento"><span class="curso-progresso"><span style="width:${pctTxt(a.pct)}"></span></span><b>${a.feitas} de ${a.total} aulas</b></div>
-            ${a.completo ? `<div class="curso-parabens">${icone('medalha')}<span><strong>Parabéns! Você concluiu este curso.</strong><small>${cert ? 'Seu certificado está pronto.' : 'Gerando o certificado…'}</small></span>
+            <div class="curso-andamento"><span class="curso-progresso"><span style="width:${pctTxt(a.pct)}"></span></span><b>${a.feitas} de ${a.total} aulas${a.prova ? (a.aprovado ? ' · prova ✓' : ' · prova') : ''}</b></div>
+            ${a.faltaProva ? `<div class="curso-prova">${icone('lapis')}<span><strong>Aulas assistidas! Agora faça a prova.</strong><small>${nq} pergunta${nq > 1 ? 's' : ''} · precisa acertar ${notaMinima(curso)}%${a.tentativas ? ` · você já tentou ${a.tentativas} vez${a.tentativas > 1 ? 'es' : ''} (melhor nota ${a.nota}%)` : ''}</small></span>
+                <button type="button" class="botao botao-primario" data-r="prova">Fazer a prova</button></div>` : ''}
+            ${a.prova && !a.assistiu ? `<p class="dica">${icone('lapis')} No final tem uma prova com ${nq} pergunta${nq > 1 ? 's' : ''}. Assista com atenção.</p>` : ''}
+            ${a.completo ? `<div class="curso-parabens">${icone('medalha')}<span><strong>Parabéns! Você concluiu este curso.</strong><small>${a.prova && a.nota !== null ? `Nota na prova: ${a.nota}%. ` : ''}${cert ? 'Seu certificado está pronto.' : 'Gerando o certificado…'}</small></span>
                 ${cert ? `<button type="button" class="botao botao-primario" data-r="cert">${icone('baixar')} Baixar certificado</button>` : ''}</div>` : ''}
             <ol class="aulas-lista">${aulas.map((x, i) => {
                 const feita = !!progresso[curso.id]?.[x.id];
@@ -223,9 +302,10 @@ function abrirCurso(idCurso) {
             }).join('')}</ol></div>`;
     };
     const verificarCertificado = async () => {
-        if (!andamento(curso, progresso).completo || certificados[curso.id]) return;
+        const a = andamento(curso, progresso, provas);
+        if (!a.completo || certificados[curso.id]) return;
         try {
-            certificados[curso.id] = await emitirCertificado(u, curso, estado.perfil.nome);
+            certificados[curso.id] = await emitirCertificado(u, curso, estado.perfil.nome, a.prova ? a.nota : null);
             registrarLog('treino_certificado', `Concluiu o curso "${curso.titulo}" e recebeu o certificado`);
             aviso('Parabéns! Curso concluído. Seu certificado está pronto.');
         } catch (e) { console.error(e); aviso('Curso concluído, mas o certificado não foi gerado: ' + e.message, 'erro'); }
@@ -253,9 +333,63 @@ function abrirCurso(idCurso) {
         const b = e.target.closest('[data-aula]');
         if (b) tocar(aulasEmOrdem(curso).findIndex(x => x.id === b.dataset.aula));
         if (e.target.closest('[data-r="cert"]')) imprimirCertificado(certificados[curso.id], estado.postoAtivo);
+        if (e.target.closest('[data-r="prova"]')) abrirProva(curso, async (r) => {
+            await registrarTentativa(u, curso, r);
+            const p = provas[curso.id] ||= {};
+            p.tentativas = { ...(p.tentativas || {}), ['t' + Date.now()]: { ...r, em: Date.now() } };
+            if (r.aprovado) Object.assign(p, { aprovado: true, nota: r.nota });
+            registrarLog('treino_prova', `Prova do curso "${curso.titulo}": ${r.nota}% (${r.aprovado ? 'aprovado' : 'não passou'})`);
+            if (document.body.contains(fundo)) desenhar();
+            desenharFrentista();
+            if (r.aprovado) await verificarCertificado();
+        });
     });
     desenhar();
     verificarCertificado();
+}
+
+// ---------- Prova (perguntas e alternativas em ordem embaralhada) ----------
+const embaralhar = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function abrirProva(curso, aoTerminar) {
+    const qs = embaralhar(questoesEmOrdem(curso)).map(q => ({ ...q, ordemAlt: embaralhar(q.alternativas.map((t, i) => ({ t, i })).filter(x => String(x.t).trim())) }));
+    const fundo = document.createElement('div');
+    fundo.className = 'janela-fundo';
+    fundo.innerHTML = `<div class="janela janela-prova" role="dialog" aria-modal="true">
+        <div class="janela-topo"><div><p class="saudacao-dia">Prova · ${esc(curso.titulo)}</p><h2>${qs.length} pergunta${qs.length > 1 ? 's' : ''}</h2></div>
+            <button type="button" class="botao-fechar" data-r="fechar" aria-label="Fechar">&times;</button></div>
+        <p class="dica">Marque uma resposta em cada pergunta. Para passar, acerte pelo menos ${notaMinima(curso)}%.</p>
+        <form id="form-prova" class="prova">
+            ${qs.map((q, n) => `<fieldset class="prova-questao" data-q="${esc(q.id)}">
+                <legend><b>${n + 1}.</b> ${esc(q.texto)}</legend>
+                ${q.ordemAlt.map(x => `<label class="prova-alt"><input type="radio" name="q-${esc(q.id)}" value="${x.i}"><span>${esc(x.t)}</span></label>`).join('')}
+            </fieldset>`).join('')}
+            <div class="acoes"><button type="button" class="botao botao-claro" data-r="fechar">Sair</button><button type="submit" class="botao botao-primario">${icone('check')} Enviar respostas</button></div>
+        </form></div>`;
+    document.body.appendChild(fundo);
+    const fechar = () => fundo.remove();
+    fundo.addEventListener('click', (e) => { if (e.target === fundo || e.target.closest('[data-r="fechar"]')) fechar(); });
+    fundo.querySelector('#form-prova').addEventListener('change', (e) => e.target.closest('.prova-questao')?.classList.remove('falta'));
+    fundo.querySelector('#form-prova').onsubmit = async (e) => {
+        e.preventDefault();
+        const resp = {};
+        qs.forEach(q => { const m = fundo.querySelector(`input[name="q-${CSS.escape(q.id)}"]:checked`); if (m) resp[q.id] = Number(m.value); });
+        const falta = qs.findIndex(q => !(q.id in resp));
+        if (falta >= 0) {
+            fundo.querySelectorAll('.prova-questao').forEach(f => f.classList.toggle('falta', !(f.dataset.q in resp)));
+            fundo.querySelectorAll('.prova-questao')[falta].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return aviso(`Responda a pergunta ${falta + 1}.`, 'erro');
+        }
+        const r = corrigirProva(curso, resp);
+        await comEspera(e.submitter, async () => {
+            try { await aoTerminar(r); }
+            catch (err) { console.error(err); return aviso('A prova não foi salva: ' + err.message, 'erro'); }
+            fundo.querySelector('.janela').innerHTML = `<div class="prova-resultado ${r.aprovado ? 'ok' : ''}">
+                <span class="prova-nota">${r.nota}%</span>
+                <h2>${r.aprovado ? 'Aprovado! 🎉' : 'Ainda não foi dessa vez'}</h2>
+                <p>Você acertou ${r.acertos} de ${r.total} pergunta${r.total > 1 ? 's' : ''}.${r.aprovado ? ' Seu certificado já está pronto.' : ` Para passar precisa de ${notaMinima(curso)}%. Reveja as aulas e tente de novo.`}</p>
+                <div class="acoes"><button type="button" class="botao botao-primario" data-r="fechar">${r.aprovado ? 'Ver certificado' : 'Voltar ao curso'}</button></div></div>`;
+        });
+    };
 }
 
 function trocarSenha() {

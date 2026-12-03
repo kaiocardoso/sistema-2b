@@ -128,17 +128,87 @@ export async function marcarAssistida(usuario, curso, aula) {
     await set(ref(db, `${T}/progresso/${usuario}/${curso}/${aula}`), serverTimestamp());
 }
 
-export async function emitirCertificado(usuario, curso, nome) {
+export async function emitirCertificado(usuario, curso, nome, nota = null) {
     const codigo = `2B-${usuario.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
-    const cert = { em: serverTimestamp(), codigo, nome, curso: curso.titulo, horas: Number(curso.horas) || 0 };
+    const cert = { em: serverTimestamp(), codigo, nome, curso: curso.titulo, horas: Number(curso.horas) || 0, ...(nota !== null ? { nota } : {}) };
     await set(ref(db, `${T}/certificados/${usuario}/${curso.id}`), cert);
     const s = await get(ref(db, `${T}/certificados/${usuario}/${curso.id}`));
     return s.val() || { ...cert, em: Date.now() };
 }
 
-// Quantas aulas de um curso a pessoa já assistiu (só conta aulas que ainda existem)
-export function andamento(curso, progressoUsuario) {
+// ---------- Prova do curso ----------
+export const questoesEmOrdem = (curso) => Object.entries(curso?.prova?.questoes || {})
+    .map(([id, q]) => ({ id, ...q, alternativas: Array.isArray(q.alternativas) ? q.alternativas : Object.values(q.alternativas || {}) }))
+    .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0));
+export const temProva = (curso) => questoesEmOrdem(curso).length > 0;
+export const notaMinima = (curso) => Number(curso?.prova?.minimo) || 70;
+
+export async function buscarProvas(usuario) {
+    const s = await get(ref(db, `${T}/provas/${usuario}`));
+    return s.val() || {};
+}
+export async function buscarTodasProvas() {
+    const s = await get(ref(db, `${T}/provas`));
+    return s.val() || {};
+}
+
+// corrige as respostas ({idQuestao: índice da alternativa}) e guarda a tentativa
+export function corrigirProva(curso, respostas) {
+    const qs = questoesEmOrdem(curso);
+    const acertos = qs.filter(q => Number(respostas[q.id]) === Number(q.correta)).length;
+    const nota = qs.length ? Math.round(acertos / qs.length * 100) : 0;
+    return { acertos, total: qs.length, nota, aprovado: nota >= notaMinima(curso) };
+}
+export async function registrarTentativa(usuario, curso, r) {
+    const base = `${T}/provas/${usuario}/${curso.id}`;
+    const chave = push(ref(db, `${base}/tentativas`)).key;
+    const m = { [`${base}/tentativas/${chave}`]: { em: serverTimestamp(), acertos: r.acertos, total: r.total, nota: r.nota, aprovado: r.aprovado } };
+    if (r.aprovado) Object.assign(m, { [`${base}/aprovado`]: true, [`${base}/nota`]: r.nota, [`${base}/aprovadoEm`]: serverTimestamp() });
+    await update(ref(db), m);
+}
+
+// Situação da pessoa no curso: aulas assistidas, prova e conclusão
+export function andamento(curso, progressoUsuario, provasUsuario) {
     const aulas = aulasEmOrdem(curso);
     const feitas = aulas.filter(a => progressoUsuario?.[curso.id]?.[a.id]).length;
-    return { total: aulas.length, feitas, pct: aulas.length ? feitas / aulas.length : 0, completo: aulas.length > 0 && feitas === aulas.length };
+    const assistiu = aulas.length > 0 && feitas === aulas.length;
+    const prova = temProva(curso);
+    const p = provasUsuario?.[curso.id];
+    const aprovado = !!p?.aprovado;
+    const tentativas = Object.values(p?.tentativas || {});
+    const completo = assistiu && (!prova || aprovado);
+    const passos = aulas.length + (prova ? 1 : 0);
+    const pct = passos ? (feitas + (prova && aprovado ? 1 : 0)) / passos : 0;
+    const melhor = tentativas.length ? Math.max(...tentativas.map(t => Number(t.nota) || 0)) : null;
+    return { total: aulas.length, feitas, pct, assistiu, prova, aprovado, faltaProva: assistiu && prova && !aprovado, completo, tentativas: tentativas.length, nota: aprovado ? (p.nota ?? melhor) : melhor };
+}
+
+// ---------- Anúncios e informações do portal ----------
+export const avisoValido = (a, posto, hoje = new Date().toISOString().slice(0, 10)) =>
+    a.ativo !== false && (!a.ate || a.ate >= hoje) && (!a.postos || !posto || a.postos[posto] === true);
+
+export async function buscarAvisos() {
+    const s = await get(ref(db, `${T}/avisos`));
+    return Object.entries(s.val() || {}).map(([id, a]) => ({ id, ...a }))
+        .sort((a, b) => (b.destaque ? 1 : 0) - (a.destaque ? 1 : 0) || (b.criadoEm || 0) - (a.criadoEm || 0));
+}
+export function novoIdAviso() { return push(ref(db, `${T}/avisos`)).key; }
+// salva o anúncio; se ele for o destaque, os outros deixam de ser (só um abre primeiro)
+export async function salvarAviso(id, a, tirarDestaqueDe = []) {
+    const m = { [`${T}/avisos/${id}`]: a };
+    tirarDestaqueDe.forEach(x => { if (x !== id) m[`${T}/avisos/${x}/destaque`] = false; });
+    await update(ref(db), m);
+}
+export async function excluirAviso(id) { await set(ref(db, `${T}/avisos/${id}`), null); }
+
+export async function buscarMeusVistos(usuario) {
+    const s = await get(ref(db, `${T}/vistos/${usuario}`));
+    return s.val() || {};
+}
+export async function buscarTodosVistos() {
+    const s = await get(ref(db, `${T}/vistos`));
+    return s.val() || {};
+}
+export async function marcarVisto(usuario, id) {
+    await set(ref(db, `${T}/vistos/${usuario}/${id}`), serverTimestamp());
 }

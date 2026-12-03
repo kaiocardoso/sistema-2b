@@ -322,7 +322,7 @@
             <section class="secao tom-verde entrar" style="--i:6" data-secao="gerente-treino" data-padrao="fechada">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="escola"></i></span>
-                    <span class="secao-titulos"><strong>Treinamentos da equipe</strong><small>Cursos assistidos pelos frentistas do posto</small></span>
+                    <span class="secao-titulos"><strong>Portal do Frentista · equipe</strong><small>Cursos e provas dos frentistas do posto</small></span>
                     <span id="gerente-treino-resumo" class="chip chip-cinza secao-resumo"></span>
                     <i data-icone="seta" class="secao-seta"></i>
                 </button>
@@ -330,20 +330,30 @@
             </section>
         </section>
 
-        <!-- ================= FRENTISTA (treinamentos) ================= -->
+        <!-- ================= PORTAL DO FRENTISTA ================= -->
         <section id="tela-frentista" class="tela oculto">
             <div class="saudacao entrar">
                 <div>
                     <p class="saudacao-dia" data-hoje></p>
                     <h2><span data-ola></span>, <span id="frentista-titulo"></span>!</h2>
-                    <p class="texto-suave">Treinamentos da Rede 2B · <span id="frentista-posto"></span></p>
+                    <p class="texto-suave">Portal do Frentista · Rede 2B · <span id="frentista-posto"></span></p>
                 </div>
                 <div class="saudacao-botoes">
                     <button type="button" class="botao botao-claro" id="frentista-senha"><i data-icone="usuario"></i> Trocar senha</button>
                 </div>
             </div>
 
-            <section class="secao tom-azul entrar" style="--i:1" data-secao="frentista-cursos">
+            <section class="secao tom-vermelho entrar" style="--i:1" data-secao="frentista-avisos">
+                <button type="button" class="secao-cabeca">
+                    <span class="secao-icone"><i data-icone="megafone"></i></span>
+                    <span class="secao-titulos"><strong>Anúncios</strong><small>Recados da Rede 2B</small></span>
+                    <span id="frentista-avisos-resumo" class="chip chip-vermelho secao-resumo oculto"></span>
+                    <i data-icone="seta" class="secao-seta"></i>
+                </button>
+                <div class="secao-corpo"><div class="secao-interno"><div id="frentista-avisos" class="avisos-lista"></div></div></div>
+            </section>
+
+            <section class="secao tom-azul entrar" style="--i:2" data-secao="frentista-cursos">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="escola"></i></span>
                     <span class="secao-titulos"><strong>Meus cursos</strong><small>Assista as aulas até o final para concluir</small></span>
@@ -353,7 +363,16 @@
                 <div class="secao-corpo"><div class="secao-interno"><div id="frentista-cursos" class="cursos-grade"></div></div></div>
             </section>
 
-            <section class="secao tom-amarelo entrar" style="--i:2" data-secao="frentista-certificados">
+            <section class="secao tom-verde entrar" style="--i:3" data-secao="frentista-infos">
+                <button type="button" class="secao-cabeca">
+                    <span class="secao-icone"><i data-icone="info"></i></span>
+                    <span class="secao-titulos"><strong>Informações</strong><small>Procedimentos, contatos e orientações</small></span>
+                    <i data-icone="seta" class="secao-seta"></i>
+                </button>
+                <div class="secao-corpo"><div class="secao-interno"><div id="frentista-infos" class="avisos-lista"></div></div></div>
+            </section>
+
+            <section class="secao tom-amarelo entrar" style="--i:4" data-secao="frentista-certificados">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="medalha"></i></span>
                     <span class="secao-titulos"><strong>Meus certificados</strong><small>Baixe em PDF ou imprima</small></span>
@@ -380,7 +399,7 @@
                 <button type="button" class="aba-painel ativa" role="tab" data-aba-gestor="painel"><i data-icone="grafico"></i> Vendas e estoque</button>
                 <button type="button" class="aba-painel" role="tab" data-aba-gestor="campo"><i data-icone="check"></i> Aferições e manutenção <span id="aba-campo-alerta" class="aba-alerta oculto"></span></button>
                 <button type="button" class="aba-painel" role="tab" data-aba-gestor="cargas"><i data-icone="caminhao"></i> Cargas e estoque <span id="aba-cargas-alerta" class="aba-alerta oculto"></span></button>
-                <button type="button" class="aba-painel" role="tab" data-aba-gestor="treino"><i data-icone="escola"></i> Treinamentos</button>
+                <button type="button" class="aba-painel" role="tab" data-aba-gestor="treino"><i data-icone="escola"></i> Portal do Frentista</button>
             </nav>
 
             <div class="resumo-campo" data-aba="campo">
@@ -538,7 +557,35 @@
                 </div></div>
             </section>
 
-            <section data-aba="treino" class="secao tom-azul entrar" style="--i:1" data-secao="gestor-treino-cursos">
+            <section data-aba="treino" class="secao tom-roxo entrar" style="--i:1" data-secao="gestor-treino-painel">
+                <button type="button" class="secao-cabeca">
+                    <span class="secao-icone"><i data-icone="grafico"></i></span>
+                    <span class="secao-titulos"><strong>Andamento por posto</strong><small>Quanto de cada curso os frentistas já concluíram</small></span>
+                    <span id="treino-painel-resumo" class="chip chip-cinza secao-resumo"></span>
+                    <i data-icone="seta" class="secao-seta"></i>
+                </button>
+                <div class="secao-corpo"><div class="secao-interno">
+                    <div id="treino-painel" class="treino-painel"></div>
+                </div></div>
+            </section>
+
+            <section data-aba="treino" class="secao tom-vermelho entrar" style="--i:2" data-secao="gestor-treino-avisos">
+                <button type="button" class="secao-cabeca">
+                    <span class="secao-icone"><i data-icone="megafone"></i></span>
+                    <span class="secao-titulos"><strong>Anúncios e informações</strong><small>O anúncio em destaque abre primeiro quando o frentista entra</small></span>
+                    <span id="treino-avisos-resumo" class="chip chip-cinza secao-resumo"></span>
+                    <i data-icone="seta" class="secao-seta"></i>
+                </button>
+                <div class="secao-corpo"><div class="secao-interno">
+                    <div id="treino-admin-avisos" class="oculto treino-topo treino-botoes">
+                        <button type="button" class="botao botao-primario" id="treino-novo-anuncio"><i data-icone="megafone"></i> Novo anúncio</button>
+                        <button type="button" class="botao botao-claro" id="treino-nova-info"><i data-icone="info"></i> Nova informação</button>
+                    </div>
+                    <div id="treino-avisos" class="treino-cursos"></div>
+                </div></div>
+            </section>
+
+            <section data-aba="treino" class="secao tom-azul entrar" style="--i:3" data-secao="gestor-treino-cursos">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="play"></i></span>
                     <span class="secao-titulos"><strong>Cursos</strong><small>Aulas em vídeo do YouTube para os frentistas</small></span>
@@ -554,7 +601,7 @@
                 </div></div>
             </section>
 
-            <section data-aba="treino" class="secao tom-verde entrar" style="--i:2" data-secao="gestor-treino-equipe">
+            <section data-aba="treino" class="secao tom-verde entrar" style="--i:4" data-secao="gestor-treino-equipe">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="usuario"></i></span>
                     <span class="secao-titulos"><strong>Frentistas e andamento</strong><small>Quem já assistiu e os certificados</small></span>
