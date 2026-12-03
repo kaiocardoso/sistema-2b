@@ -380,6 +380,15 @@
             }
           }
         }
+      },
+      "senhas": {
+        ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor')",
+        ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+        "$u": {
+          ".read": "auth != null && auth.token.email != null && (root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'frentista' && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('usuario').val() === $u)",
+          ".write": "auth != null && auth.token.email != null && (root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'frentista' && root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('usuario').val() === $u)",
+          ".validate": "newData.val() === now"
+        }
       }
     },
     "postos_2b_emprestimos": {

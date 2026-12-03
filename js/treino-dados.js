@@ -64,26 +64,29 @@ export async function usuarioExiste(usuario) {
 // sem a lista "postos": o frentista não tem acesso aos dados de estoque e vendas do posto
 // Função no posto (só para identificar: frentista, gerente, caixa...). O login é sempre do portal,
 // separado do login de gerente/caixa do sistema, e não dá acesso a estoque e vendas.
+// Senha do primeiro acesso (e de quando o administrador zera a senha); no primeiro acesso a pessoa cria a dela
+export const SENHA_PADRAO = '12345678';
 export const FUNCOES = { frentista: 'Frentista', gerente: 'Gerente', caixa: 'Caixa', outro: 'Outra função' };
-const perfilFrentista = (usuario, nome, posto, funcao = 'frentista') => ({ papel: 'frentista', nome, usuario, posto, funcao });
+const perfilFrentista = (usuario, nome, posto, funcao = 'frentista', senhaPadraoEm = undefined) => ({ papel: 'frentista', nome, usuario, posto, funcao, ...(senhaPadraoEm ? { senhaPadraoEm } : {}) });
 
-export async function cadastrarFrentista({ usuario, nome, posto, senha, funcao = 'frentista' }, quem) {
+export async function cadastrarFrentista({ usuario, nome, posto, senha = SENHA_PADRAO, funcao = 'frentista' }, quem) {
     if (await usuarioExiste(usuario)) throw new Error('Já existe alguém com este usuário no portal. Escolha outro.');
     const versao = 1;
     await criarLogin(emailFrentista(usuario, versao), senha);
     await update(ref(db), {
-        [`perfis/${chavePerfil(emailFrentista(usuario, versao))}`]: perfilFrentista(usuario, nome, posto, funcao),
-        [`${T}/frentistas/${usuario}`]: { nome, posto, funcao, versao, ativo: true, criadoEm: serverTimestamp(), criadoPor: quem },
+        [`perfis/${chavePerfil(emailFrentista(usuario, versao))}`]: perfilFrentista(usuario, nome, posto, funcao, senha === SENHA_PADRAO ? serverTimestamp() : undefined),
+        [`${T}/frentistas/${usuario}`]: { nome, posto, funcao, versao, ativo: true, ...(senha === SENHA_PADRAO ? { senhaPadraoEm: serverTimestamp() } : {}), criadoEm: serverTimestamp(), criadoPor: quem },
         [`${T}/logins/${usuario}`]: versao
     });
 }
 
 // Nova senha = novo login (o antigo deixa de funcionar); aulas e certificados continuam
-export async function redefinirSenha(f, senha) {
+export async function redefinirSenha(f, senha = SENHA_PADRAO) {
     const versao = Number(f.versao || 1) + 1;
     await criarLogin(emailFrentista(f.usuario, versao), senha);
     await update(ref(db), {
-        [`perfis/${chavePerfil(emailFrentista(f.usuario, versao))}`]: perfilFrentista(f.usuario, f.nome, f.posto, f.funcao || 'frentista'),
+        [`perfis/${chavePerfil(emailFrentista(f.usuario, versao))}`]: perfilFrentista(f.usuario, f.nome, f.posto, f.funcao || 'frentista', senha === SENHA_PADRAO ? serverTimestamp() : undefined),
+        [`${T}/frentistas/${f.usuario}/senhaPadraoEm`]: senha === SENHA_PADRAO ? serverTimestamp() : null,
         [`perfis/${chavePerfil(emailFrentista(f.usuario, f.versao || 1))}`]: null,
         [`${T}/frentistas/${f.usuario}/versao`]: versao,
         [`${T}/frentistas/${f.usuario}/ativo`]: true,
@@ -97,7 +100,10 @@ export async function editarFrentista(f, nome, posto, funcao = f.funcao || 'fren
         [`${T}/frentistas/${f.usuario}/posto`]: posto,
         [`${T}/frentistas/${f.usuario}/funcao`]: funcao
     };
-    if (f.ativo !== false) atualiza[`perfis/${chavePerfil(emailFrentista(f.usuario, f.versao || 1))}`] = perfilFrentista(f.usuario, nome, posto, funcao);
+    if (f.ativo !== false) {
+        const k = `perfis/${chavePerfil(emailFrentista(f.usuario, f.versao || 1))}`;
+        atualiza[`${k}/nome`] = nome; atualiza[`${k}/posto`] = posto; atualiza[`${k}/funcao`] = funcao;
+    }
     await update(ref(db), atualiza);
 }
 
@@ -215,4 +221,18 @@ export async function buscarTodosVistos() {
 }
 export async function marcarVisto(usuario, id) {
     await set(ref(db, `${T}/vistos/${usuario}/${id}`), serverTimestamp());
+}
+
+// ---------- Primeiro acesso: a pessoa troca a senha padrão pela dela ----------
+export async function precisaTrocarSenha(perfil) {
+    if (!perfil?.senhaPadraoEm) return false;
+    const s = await get(ref(db, `${T}/senhas/${perfil.usuario}`));
+    return !(Number(s.val()) >= Number(perfil.senhaPadraoEm));
+}
+export async function registrarSenhaTrocada(usuario) {
+    await set(ref(db, `${T}/senhas/${usuario}`), serverTimestamp());
+}
+export async function buscarSenhasTrocadas() {
+    const s = await get(ref(db, `${T}/senhas`));
+    return s.val() || {};
 }

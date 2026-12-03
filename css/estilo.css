@@ -1054,3 +1054,5 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .prova-questao legend { line-height: 1.35; }
 .funcao-tag { color: #6239C2; font-weight: 800; }
 .fr-dica { align-self: end; margin: 0 0 6px; }
+.ainda-padrao { color: #A86A00; font-weight: 800; }
+.fr-senha-padrao { margin: 0; }

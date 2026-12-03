@@ -5,7 +5,7 @@ import { trocarMinhaSenha } from "./firebase.js";
 import {
     buscarCursos, buscarProgresso, buscarCertificados, marcarAssistida, emitirCertificado, aulasEmOrdem, andamento, capaYoutube,
     buscarProvas, questoesEmOrdem, notaMinima, corrigirProva, registrarTentativa,
-    buscarAvisos, avisoValido, buscarMeusVistos, marcarVisto
+    buscarAvisos, avisoValido, buscarMeusVistos, marcarVisto, precisaTrocarSenha, registrarSenhaTrocada, SENHA_PADRAO
 } from "./treino-dados.js";
 import { $, esc, aviso, comEspera } from "./util.js";
 import { icone } from "./icones.js";
@@ -183,6 +183,9 @@ export async function abrirFrentista() {
     };
     $('frentista-avisos').onclick = clicarAviso;
     $('frentista-infos').onclick = clicarAviso;
+    let trocar = false;
+    try { trocar = await precisaTrocarSenha(estado.perfil); } catch (e) { console.warn(e); }
+    if (trocar) await primeiraSenha();
     await carregarFrentista();
     mostrarDestaque();
 }
@@ -390,6 +393,42 @@ function abrirProva(curso, aoTerminar) {
                 <div class="acoes"><button type="button" class="botao botao-primario" data-r="fechar">${r.aprovado ? 'Ver certificado' : 'Voltar ao curso'}</button></div></div>`;
         });
     };
+}
+
+// Primeiro acesso: só entra no portal depois de criar a própria senha
+function primeiraSenha() {
+    return new Promise(ok => {
+        const fundo = document.createElement('div');
+        fundo.className = 'janela-fundo';
+        fundo.innerHTML = `<div class="janela janela-pequena" role="dialog" aria-modal="true">
+            <div class="janela-topo"><div><p class="saudacao-dia">Primeiro acesso</p><h2>Crie a sua senha</h2></div></div>
+            <p class="dica">Bem-vindo(a) ao Portal do Frentista! Para continuar, troque a senha ${esc(SENHA_PADRAO)} por uma só sua. Guarde bem: é com ela que você vai entrar daqui pra frente.</p>
+            <form id="form-primeira" class="pilha">
+                <div><label class="rotulo" for="p-senha">Nova senha</label><input type="password" id="p-senha" class="campo" minlength="6" required autocomplete="new-password" placeholder="Pelo menos 6 caracteres"></div>
+                <div><label class="rotulo" for="p-conf">Repita a nova senha</label><input type="password" id="p-conf" class="campo" minlength="6" required autocomplete="new-password"></div>
+                <div class="acoes"><button type="button" class="botao botao-claro" data-acao="sair">Sair</button><button type="submit" class="botao botao-primario">${icone('check')} Criar senha e entrar</button></div>
+            </form></div>`;
+        document.body.appendChild(fundo);
+        $('form-primeira').onsubmit = async (e) => {
+            e.preventDefault();
+            const a = $('p-senha').value, b = $('p-conf').value;
+            if (a.length < 6) return aviso('A senha precisa ter pelo menos 6 caracteres.', 'erro');
+            if (a === SENHA_PADRAO) return aviso('Escolha uma senha diferente da senha do primeiro acesso.', 'erro');
+            if (a !== b) return aviso('As duas senhas não são iguais.', 'erro');
+            await comEspera(e.submitter, async () => {
+                try {
+                    await trocarMinhaSenha(a);
+                    await registrarSenhaTrocada(estado.perfil.usuario);
+                    registrarLog('treino_senha', 'Criou a própria senha no primeiro acesso');
+                    aviso('Senha criada! Use ela nas próximas vezes.');
+                    fundo.remove(); ok();
+                } catch (err) {
+                    console.error(err);
+                    aviso(err?.code === 'auth/requires-recent-login' ? 'Saia e entre de novo para criar a senha.' : 'Não foi possível criar a senha: ' + (err.code || err.message), 'erro');
+                }
+            });
+        };
+    });
 }
 
 function trocarSenha() {

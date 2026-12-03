@@ -5,7 +5,7 @@ import {
     buscarCursos, salvarCurso, excluirCurso, novoIdCurso, novoIdAula, aulasEmOrdem, andamento, idYoutube, capaYoutube,
     buscarFrentistas, cadastrarFrentista, redefinirSenha, editarFrentista, desligarFrentista, limparUsuario,
     buscarProgresso, buscarCertificados, buscarTodoProgresso, buscarTodosCertificados,
-    questoesEmOrdem, notaMinima, FUNCOES, buscarProvas, buscarTodasProvas,
+    questoesEmOrdem, notaMinima, FUNCOES, SENHA_PADRAO, buscarSenhasTrocadas, buscarProvas, buscarTodasProvas,
     buscarAvisos, salvarAviso, excluirAviso, novoIdAviso, buscarTodosVistos, avisoValido
 } from "./treino-dados.js";
 import { abrirAula, imprimirCertificado, pctTxt, abrirAviso } from "./treino.js";
@@ -14,7 +14,7 @@ import { icone } from "./icones.js";
 
 const ehAdmin = () => estado.perfil?.papel === 'admin';
 const dataCurta = (ts) => ts ? new Date(Number(ts)).toLocaleDateString('pt-BR') : '';
-let cursos = [], equipe = [], progresso = {}, certificados = {}, provas = {}, avisos = [], vistos = {};
+let cursos = [], equipe = [], progresso = {}, certificados = {}, provas = {}, avisos = [], vistos = {}, senhas = {};
 
 // ================= Aba "Treinamentos" (gestor e administrador) =================
 let iniciada = false;
@@ -66,6 +66,7 @@ async function carregarTreinoGestor() {
     try {
         [cursos, equipe, progresso, certificados, provas, avisos, vistos] = await Promise.all([buscarCursos(), buscarFrentistas(), buscarTodoProgresso(), buscarTodosCertificados(),
             buscarTodasProvas(), buscarAvisos(), buscarTodosVistos()]);
+        senhas = await buscarSenhasTrocadas().catch(() => ({}));
     } catch (e) {
         console.error(e);
         $('treino-equipe').innerHTML = '<p class="vazio-lista">Não foi possível carregar os treinamentos. Se acabou de atualizar o sistema, as regras do banco precisam ser publicadas.</p>';
@@ -445,10 +446,9 @@ function prepararCadastro() {
         e.preventDefault();
         const nome = $('fr-nome').value.trim().replace(/\s+/g, ' ').toUpperCase();
         const usuario = limparUsuario($('fr-usuario').value);
-        const posto = $('fr-posto').value, senha = $('fr-senha').value;
+        const posto = $('fr-posto').value, senha = SENHA_PADRAO;
         if (nome.length < 3) return aviso('Escreva o nome completo do frentista.', 'erro');
         if (!/^[a-z0-9_]{3,30}$/.test(usuario)) return aviso('O usuário precisa ter de 3 a 30 letras ou números, sem espaço.', 'erro');
-        if (senha.length < 6) return aviso('A senha precisa ter pelo menos 6 caracteres.', 'erro');
         await comEspera(e.submitter, async () => {
             try {
                 await cadastrarFrentista({ usuario, nome, posto, senha, funcao: $('fr-funcao').value }, estado.perfil.nome);
@@ -469,13 +469,13 @@ const erroLogin = (err) => ({
 }[err?.code] || ('Não foi possível: ' + (err?.message || err)));
 
 function mostrarAcesso(nome, usuario, senha, titulo) {
-    const texto = `Olá, ${nome.split(' ')[0]}! Seu acesso aos treinamentos da Rede 2B:\n\nSite: ${location.origin}${location.pathname}\nNa tela de entrada, toque em "Frentista".\nUsuário: ${usuario}\nSenha: ${senha}\n\nDepois de entrar você pode trocar a senha.`;
+    const texto = `Olá, ${nome.split(' ')[0]}! Seu acesso ao Portal do Frentista da Rede 2B:\n\nSite: ${location.origin}${location.pathname}\nNa tela de entrada, toque em "Frentista".\nUsuário: ${usuario}\nSenha do primeiro acesso: ${senha}\n\nNo primeiro acesso você cria a sua senha.`;
     return new Promise(ok => {
         const fundo = document.createElement('div');
         fundo.className = 'janela-fundo';
         fundo.innerHTML = `<div class="janela janela-pequena" role="dialog" aria-modal="true">
             <div class="janela-topo"><div><p class="saudacao-dia">${esc(titulo)}</p><h2>${esc(nome)}</h2></div><button type="button" class="botao-fechar" data-r="fechar" aria-label="Fechar">&times;</button></div>
-            <p class="dica">Envie estes dados para o frentista. A senha não fica guardada no sistema, então anote ou envie agora.</p>
+            <p class="dica">Envie estes dados pelo WhatsApp. No primeiro acesso a pessoa troca a senha ${esc(SENHA_PADRAO)} pela dela.</p>
             <pre class="acesso-texto">${esc(texto)}</pre>
             <div class="acoes"><button type="button" class="botao botao-claro" data-r="fechar">Fechar</button>
                 <button type="button" class="botao botao-primario" data-r="copiar">${icone('compartilhar')} Copiar mensagem</button></div></div>`;
@@ -510,7 +510,7 @@ export function desenharEquipe(lista, { admin = false, mostrarPosto = false } = 
         return `<details class="frentista ${f.ativo === false ? 'desligado' : ''}">
             <summary>
                 <span class="avatar">${esc(String(f.nome).charAt(0))}</span>
-                <span class="frentista-nome"><strong>${esc(f.nome)}</strong><small>${f.funcao && f.funcao !== 'frentista' ? `<b class="funcao-tag">${esc(FUNCOES[f.funcao] || f.funcao)}</b> · ` : ''}${mostrarPosto ? esc(f.posto) + ' · ' : ''}usuário: ${esc(f.usuario)}${f.ativo === false ? ' · desligado' : ''}</small></span>
+                <span class="frentista-nome"><strong>${esc(f.nome)}</strong><small>${f.funcao && f.funcao !== 'frentista' ? `<b class="funcao-tag">${esc(FUNCOES[f.funcao] || f.funcao)}</b> · ` : ''}${mostrarPosto ? esc(f.posto) + ' · ' : ''}usuário: ${esc(f.usuario)}${f.ativo === false ? ' · desligado' : f.senhaPadraoEm && !(Number(senhas[f.usuario]) >= Number(f.senhaPadraoEm)) && (ehAdmin() || estado.perfil?.papel === 'gestor') ? ' · <span class="ainda-padrao">ainda não fez o 1º acesso</span>' : ''}</small></span>
                 <span class="frentista-progresso"><span class="curso-progresso"><span style="width:${pctTxt(pctGeral)}"></span></span><small>${feitos} de ${publicados.length} curso${publicados.length === 1 ? '' : 's'}</small></span>
             </summary>
             <div class="frentista-detalhe">
@@ -522,7 +522,7 @@ export function desenharEquipe(lista, { admin = false, mostrarPosto = false } = 
                 }).join('')}</ul>` : '<p class="vazio-lista">Nenhum curso publicado.</p>'}
                 ${admin ? `<div class="acoes frentista-acoes">
                     <button type="button" class="botao botao-claro botao-mini" data-f="editar" data-u="${esc(f.usuario)}">${icone('lapis')} Nome / posto / função</button>
-                    <button type="button" class="botao botao-claro botao-mini" data-f="senha" data-u="${esc(f.usuario)}">${f.ativo === false ? 'Reativar com nova senha' : 'Nova senha'}</button>
+                    <button type="button" class="botao botao-claro botao-mini" data-f="senha" data-u="${esc(f.usuario)}">${f.ativo === false ? 'Reativar acesso' : 'Zerar senha'}</button>
                     ${f.ativo === false ? '' : `<button type="button" class="botao botao-claro botao-mini perigo" data-f="desligar" data-u="${esc(f.usuario)}">Desligar</button>`}
                 </div>` : ''}
             </div></details>`;
@@ -566,17 +566,15 @@ function janelaSimples(titulo, sub, corpo, aoSalvar) {
 }
 
 function pedirSenha(f) {
-    janelaSimples(f.nome, f.ativo === false ? 'Reativar com nova senha' : 'Nova senha',
-        `<p class="dica">A senha antiga deixa de funcionar. As aulas assistidas e os certificados continuam.</p>
-        <div><label class="rotulo" for="fr-nova">Nova senha</label><input id="fr-nova" class="campo" minlength="6" required autocomplete="off" placeholder="Pelo menos 6 caracteres"></div>`,
+    janelaSimples(f.nome, f.ativo === false ? 'Reativar o acesso' : 'Esqueceu a senha',
+        `<p class="dica">A senha volta a ser <b>${esc(SENHA_PADRAO)}</b> e, ao entrar, a pessoa cria uma nova. A senha atual deixa de funcionar. As aulas, provas e certificados continuam.</p>`,
         async (fechar) => {
-            const senha = $('fr-nova').value;
-            if (senha.length < 6) return aviso('A senha precisa ter pelo menos 6 caracteres.', 'erro');
+            const senha = SENHA_PADRAO;
             try {
                 await redefinirSenha(f, senha);
                 registrarLog('treino_frentista', `Nova senha para o frentista ${f.nome} (${f.usuario})`, { posto: f.posto });
                 fechar();
-                await mostrarAcesso(f.nome, f.usuario, senha, 'Nova senha criada');
+                await mostrarAcesso(f.nome, f.usuario, senha, 'Senha voltou para a padrão');
                 carregarTreinoGestor();
             } catch (err) { console.error(err); aviso(erroLogin(err), 'erro'); }
         });
