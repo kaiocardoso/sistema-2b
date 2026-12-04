@@ -70,17 +70,41 @@ function atualizarDescargas(forcar = false) {
     const n = Number($('turno-fechamento').value);
     // Desde o último fechamento do posto até agora (se não houver fechamento recente, usa o horário do turno)
     let { ini, fim } = janelaTurno(n, ref);
+    // o que já foi declarado no último fechamento corrigido (não pode entrar de novo neste)
+    const jaDeclarado = {};
+    let iniCorrecao = null;
     if (!correcao && ultimoFechamento) {
-        const { ts, reg } = ultimoFechamento;
-        ini = reg?.evento === 'correcao' && reg.substitui ? Number(reg.substitui) : Number(ts);
+        const { ts, reg, anteriorTs } = ultimoFechamento;
+        ini = Number(ts);
+        // fechamento corrigido: o que foi descarregado entre o fechamento original e a correção
+        // só entra aqui se a correção não declarou (ex.: correção feita bem depois)
+        if (reg?.evento === 'correcao' && reg.substitui) {
+            iniCorrecao = Number(reg.substitui);
+            ini = iniCorrecao;
+            const antesDoOriginal = {};
+            cargasPosto.forEach(d => {
+                const ms = msDe(d.data);
+                if (!(ms >= (Number(anteriorTs) || 0) && ms < iniCorrecao)) return;
+                Object.entries(d.itens || {}).forEach(([p, l]) => { antesDoOriginal[p] = (antesDoOriginal[p] || 0) + (Number(l) || 0); });
+            });
+            Object.entries(reg.valores || {}).forEach(([p, v]) => {
+                jaDeclarado[p] = Math.max(0, (Number(v?.descarga) || 0) - (antesDoOriginal[p] || 0));
+            });
+        }
         fim = Date.now() + 60000;
     }
-    const soma = {};
+    const soma = {}, entreOriginalECorrecao = {};
     cargasPosto.forEach(d => {
         const ms = msDe(d.data);
         if (!(ms >= ini && ms < fim)) return;
-        Object.entries(d.itens || {}).forEach(([p, l]) => { if (Number(l) > 0) soma[p] = (soma[p] || 0) + Number(l); });
+        const naCorrecao = iniCorrecao !== null && ms < Number(ultimoFechamento.ts);
+        Object.entries(d.itens || {}).forEach(([p, l]) => {
+            if (!(Number(l) > 0)) return;
+            soma[p] = (soma[p] || 0) + Number(l);
+            if (naCorrecao) entreOriginalECorrecao[p] = (entreOriginalECorrecao[p] || 0) + Number(l);
+        });
     });
+    Object.keys(entreOriginalECorrecao).forEach(p => { soma[p] -= Math.min(entreOriginalECorrecao[p], jaDeclarado[p] || 0); });
     produtos.forEach(p => {
         const el = $(`${p}-des`);
         if (!el || correcao || ehManual(p)) return;   // ARLA: descarga digitada à mão
@@ -259,7 +283,11 @@ async function carregarUltimoFechamento() {
         const { validos } = analisarHistorico(hist);
         validos.sort((a, b) => a.ts - b.ts);
         const ultimo = validos.at(-1) || null;
-        ultimoFechamento = ultimo && Number(ultimo.ts) >= fim - 30 * 3600 * 1000 ? ultimo : null;   // editar: só das últimas 30 horas
+        ultimoFechamento = ultimo && Number(ultimo.ts) >= fim - 30 * 3600 * 1000 ? ultimo : null;
+        if (ultimoFechamento?.reg?.substitui) {   // fechamento anterior ao que foi corrigido
+            const ant = validos.filter(v => Number(v.ts) < Number(ultimoFechamento.reg.substitui)).at(-1);
+            ultimoFechamento = { ...ultimoFechamento, anteriorTs: ant ? Number(ant.ts) : 0 };
+        }   // editar: só das últimas 30 horas
         // régua de cada produto: último fechamento ou ajuste do administrador (o que for mais recente)
         reguaFechamento = {};
         [...validos, ...ajustesDoHistorico(hist)].sort((a, b) => a.ts - b.ts)
