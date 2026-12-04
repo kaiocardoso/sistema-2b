@@ -1093,3 +1093,16 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
     #relatorio-impressao.mm-impressao .mm-legenda { display: flex; gap: 14px; font-size: 8pt; }
     #relatorio-impressao.mm-impressao .mm-legenda .ok { color: #070; } #relatorio-impressao.mm-impressao .mm-legenda .falta { color: #B00; } #relatorio-impressao.mm-impressao .mm-legenda .sobra { color: #A65400; }
 }
+.mm-comparacao { display: flex; flex-direction: column; gap: 10px; }
+.mm-comp td b { display: block; }
+.mm-cresc { display: block; font-weight: 800; font-size: .76rem; }
+.mm-cresc.sobe { color: var(--verde-escuro); } .mm-cresc.desce { color: var(--vermelho-escuro); } .mm-cresc.igual { color: var(--texto-3); }
+.mm-var-nd { display: block; color: var(--texto-3); }
+.mm-comp thead th small { font-weight: 600; opacity: .8; }
+.mm-nota { font-size: .8rem; color: var(--texto-2); margin: -4px 0 0; }
+.mm-titulo-sec { margin-top: 14px !important; border-top: 2px solid var(--borda); padding-top: 12px; }
+@media print {
+    #relatorio-impressao.mm-impressao .mm-cresc { display: block; font-size: 7.5pt; font-weight: 700; }
+    #relatorio-impressao.mm-impressao .mm-cresc.sobe { color: #070; } #relatorio-impressao.mm-impressao .mm-cresc.desce { color: #B00; }
+    #relatorio-impressao.mm-impressao .mm-nota { font-size: 8pt; color: #444; }
+}

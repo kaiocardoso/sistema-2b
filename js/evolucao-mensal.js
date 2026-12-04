@@ -13,6 +13,9 @@ const ORDEM = ['comum', 'vpower', 'etanol', 's500', 's10'];
 const ordenar = (ps) => [...ps].sort((a, b) => (ORDEM.indexOf(a) + 99 * (ORDEM.indexOf(a) < 0)) - (ORDEM.indexOf(b) + 99 * (ORDEM.indexOf(b) < 0)));
 
 // ---------- Cálculo ----------
+const diasEntre = (a, b) => Math.round((Date.parse(b + 'T12:00:00') - Date.parse(a + 'T12:00:00')) / 86400000) + 1;
+const diasDoMes = (mes) => { const [a, b] = mes.valor.split('|'); return diasEntre(a, b); };
+const mesCompleto = (mes) => { const [a, b] = mes.valor.split('|'); const d = new Date(+a.slice(0, 4), +a.slice(5, 7), 0).getDate(); return a.endsWith('-01') && Number(b.slice(8)) === d; };
 const cache = new Map();
 async function evolucaoDoMes(posto, mes) {
     const [ini, fim] = mes.valor.split('|');
@@ -53,7 +56,7 @@ export async function calcularMensal(postos, meses, aoAndar = () => {}) {
         for (const mes of meses) {
             try {
                 const ev = await evolucaoDoMes(posto, mes);
-                dados[posto][mes.valor] = { isoIni: ev.isoIni, isoFim: ev.isoFim, produtos: Object.fromEntries(ev.produtos.map(p => [p, numerosProduto(ev.R[p])])) };
+                dados[posto][mes.valor] = { isoIni: ev.isoIni, isoFim: ev.isoFim, dias: diasEntre(ev.isoIni, ev.isoFim), produtos: Object.fromEntries(ev.produtos.map(p => [p, numerosProduto(ev.R[p])])) };
             } catch (e) { console.error(e); dados[posto][mes.valor] = { erro: true, produtos: {} }; }
             aoAndar(++feitos, postos.length * meses.length);
         }
@@ -95,6 +98,56 @@ function tabelaProdutoMeses(titulo, porMes, meses) {
     </tbody></table>`;
 }
 
+// ---------- Comparação com o mês anterior: comprou e vendeu mais ou menos? ----------
+// Meses com dias diferentes (ou o mês em andamento) são comparados pela média por dia.
+const variacao = (atual, anterior) => atual === null || anterior === null || !(anterior > 0) ? null : atual / anterior - 1;
+const seta = (v, inverter = false) => v === null ? '<small class="mm-var-nd">–</small>'
+    : `<small class="mm-cresc ${Math.abs(v) < 0.005 ? 'igual' : (v > 0) !== inverter ? 'sobe' : 'desce'}">${Math.abs(v) < 0.005 ? '= igual' : (v > 0 ? '▲ ' : '▼ ') + pctTxt(v)}</small>`;
+function serieComparacao(porMes, meses, diasDe) {
+    // porMes[mes.valor] = { vendas, entradas, final } (soma dos produtos ou de um produto)
+    return meses.map((m, i) => {
+        const x = porMes[m.valor];
+        if (!x) return null;
+        const dias = diasDe(m) || 1;
+        const ant = i > 0 ? porMes[meses[i - 1].valor] : null, diasAnt = i > 0 ? diasDe(meses[i - 1]) || 1 : 1;
+        return {
+            vendas: x.vendas, entradas: x.entradas, final: x.final, dias,
+            vVendas: ant ? variacao(x.vendas / dias, ant.vendas / diasAnt) : null,
+            vEntradas: ant ? variacao(x.entradas / dias, ant.entradas / diasAnt) : null,
+            vFinal: ant ? variacao(x.final, ant.final) : null
+        };
+    });
+}
+function htmlComparacao(titulo, linhasProd, meses, diasDe) {
+    // linhasProd: [{ rotulo, porMes }]
+    const cols = meses;
+    const bloco = (campo, rot, vcampo, explic) => `<table class="mm-tabela mm-comp"><thead><tr><th>${rot}</th>${cols.map(m => `<th>${esc(m.curto)}${mesCompleto(m) ? '' : ` <small>(${diasDe(m)} dias)</small>`}</th>`).join('')}</tr></thead><tbody>
+        ${linhasProd.map(({ rotulo, porMes, total }) => { const sr = serieComparacao(porMes, cols, diasDe); return `<tr class="${total ? 'mm-total' : ''}"><td>${esc(rotulo)}</td>${sr.map(x => `<td>${x ? `<b>${L(x[campo])}</b>${seta(x[vcampo])}` : '–'}</td>`).join('')}</tr>`; }).join('')}
+        </tbody></table>${explic ? `<p class="mm-nota">${explic}</p>` : ''}`;
+    const parcial = cols.some(m => !mesCompleto(m)) || new Set(cols.map(diasDe)).size > 1;
+    return `<div class="mm-comparacao"><h3>${esc(titulo)}</h3>
+        ${bloco('vendas', 'Vendas (litros)', 'vVendas')}
+        ${bloco('entradas', 'Compras recebidas (litros)', 'vEntradas')}
+        ${bloco('final', 'Estoque no fim do mês (litros)', 'vFinal', `▲▼ = quanto subiu ou caiu em relação ao mês anterior.${parcial ? ' Vendas e compras de meses com número de dias diferente (ou do mês em andamento) são comparadas pela <b>média por dia</b>, para ficar justo.' : ''}`)}
+    </div>`;
+}
+const somaProd = (lista) => { const v = lista.filter(Boolean); return v.length ? { vendas: v.reduce((t, x) => t + x.vendas, 0), entradas: v.reduce((t, x) => t + x.entradas, 0), final: v.every(x => x.final !== null) ? v.reduce((t, x) => t + x.final, 0) : null } : null; };
+function comparacaoRede(res) {
+    const { meses, postos, produtos, dados, rede } = res;
+    const diasDe = (m) => Math.max(0, ...postos.map(po => dados[po][m.valor]?.dias || 0)) || diasDoMes(m);
+    const linhas = produtos.map(p => ({ rotulo: rotulosProdutos[p], porMes: rede[p] }));
+    linhas.push({ rotulo: 'Todos os produtos', total: true, porMes: Object.fromEntries(meses.map(m => [m.valor, somaProd(produtos.map(p => rede[p][m.valor]))])) });
+    return htmlComparacao(`Comparação com o mês anterior${postos.length > 1 ? ' · rede' : ' · ' + postos[0]}`, linhas, meses, diasDe);
+}
+function comparacaoPosto(res, po) {
+    const { meses, dados } = res;
+    const diasDe = (m) => dados[po][m.valor]?.dias || diasDoMes(m);
+    const prods = ordenar([...new Set(meses.flatMap(m => Object.keys(dados[po][m.valor]?.produtos || {})))]);
+    const linhas = prods.map(p => ({ rotulo: rotulosProdutos[p], porMes: Object.fromEntries(meses.map(m => [m.valor, dados[po][m.valor]?.produtos?.[p] || null])) }));
+    linhas.push({ rotulo: 'Todos os produtos', total: true, porMes: Object.fromEntries(meses.map(m => [m.valor, somaProd(prods.map(p => dados[po][m.valor]?.produtos?.[p]))])) });
+    return htmlComparacao('Comparação com o mês anterior', linhas, meses, diasDe);
+}
+
 // Resumido: a rede por produto + a diferença de cada posto por mês
 function htmlResumido(res) {
     const { meses, postos, produtos, dados, rede } = res;
@@ -108,17 +161,24 @@ function htmlResumido(res) {
         <table class="mm-tabela mm-postos"><thead><tr><th>Posto</th>${produtos.map(p => `<th>${rotulosProdutos[p]}</th>`).join('')}</tr></thead><tbody>
         ${postos.map(po => `<tr><td>${esc(po)}</td>${produtos.map(p => { const lista = meses.map(m => dados[po][m.valor]?.produtos?.[p]).filter(Boolean); const t = somar(lista); return `<td class="${classe(t)}">${t ? `<b>${sinal(t.diferenca)}</b><small>${pctTxt(pctDe(t))}</small>` : '–'}</td>`; }).join('')}</tr>`).join('')}
         </tbody></table>` : '';
-    return legenda + blocos + porPosto;
+    const vendasPosto = postos.length > 1 && meses.length > 1 ? (() => {
+        const diasDe = (po, m) => dados[po][m.valor]?.dias || diasDoMes(m);
+        return `<h3>Vendas por posto (todos os produtos)</h3>
+        <table class="mm-tabela mm-comp"><thead><tr><th>Posto</th>${meses.map(m => `<th>${esc(m.curto)}</th>`).join('')}</tr></thead><tbody>
+        ${postos.map(po => `<tr><td>${esc(po)}</td>${serieComparacao(Object.fromEntries(meses.map(m => [m.valor, somaProd(Object.values(dados[po][m.valor]?.produtos || {}))])), meses, (m) => diasDe(po, m)).map(x => `<td>${x ? `<b>${L(x.vendas)}</b>${seta(x.vVendas)}` : '–'}</td>`).join('')}</tr>`).join('')}
+        </tbody></table>`;
+    })() : '';
+    return comparacaoRede(res) + vendasPosto + `<h3 class="mm-titulo-sec">Estoque: entradas, saídas e diferença</h3>` + legenda + blocos + porPosto;
 }
 
 // Detalhado: cada posto com cada produto mês a mês
 function htmlDetalhado(res) {
     const { meses, postos, dados } = res;
-    return legenda + postos.map(po => {
+    return (postos.length > 1 ? comparacaoRede(res) : '') + legenda + postos.map(po => {
         const prods = ordenar([...new Set(meses.flatMap(m => Object.keys(dados[po][m.valor]?.produtos || {})))]);
         const tabelas = prods.map(p => tabelaProdutoMeses(rotulosProdutos[p], Object.fromEntries(meses.map(m => [m.valor, dados[po][m.valor]?.produtos?.[p]]).filter(([, v]) => v)), meses)).join('');
         const inicio = meses.map(m => dados[po][m.valor]).find(d => d && !d.erro);
-        return `<section class="mm-posto"><h3>${esc(po)}${inicio && inicio.isoIni && !meses.some(m => m.valor.startsWith(inicio.isoIni)) ? ` <small>(conta desde ${dataBR(inicio.isoIni)})</small>` : ''}</h3>${tabelas || '<p class="obs">Sem fechamentos com régua no período.</p>'}</section>`;
+        return `<section class="mm-posto"><h3>${esc(po)}${inicio && inicio.isoIni && !meses.some(m => m.valor.startsWith(inicio.isoIni)) ? ` <small>(conta desde ${dataBR(inicio.isoIni)})</small>` : ''}</h3>${tabelas ? comparacaoPosto(res, po) + tabelas : '<p class="obs">Sem fechamentos com régua no período.</p>'}</section>`;
     }).join('');
 }
 
@@ -129,6 +189,18 @@ function textoMensal(res, detalhado) {
     const { meses, postos, produtos, dados, rede } = res;
     const T = [`EVOLUÇÃO DO ESTOQUE MÊS A MÊS - REDE 2B`, `${meses.map(m => m.curto).join(', ')} · ${postos.length > 1 ? postos.length + ' postos' : postos[0]} · gerado em ${new Date().toLocaleString('pt-BR')}`, ''];
     const linha = (rot, x) => `${rot}: inicial ${L(x.inicial)} | entradas ${L(x.entradas)} | empr./ajustes ${sinal(x.outros)} | vendas ${L(x.vendas)} | final ${L(x.final)} | DIF ${sinal(x.diferenca)} (${pctTxt(pctDe(x))})`;
+    const diasRede = (m) => Math.max(0, ...postos.map(po => dados[po][m.valor]?.dias || 0)) || diasDoMes(m);
+    const vtxt = (v) => v === null ? '' : ` (${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% vs mês anterior)`;
+    if (meses.length > 1) {
+        T.push(`== Comparação com o mês anterior${postos.length > 1 ? ' (rede)' : ''} ==`);
+        const tot = Object.fromEntries(meses.map(m => [m.valor, somaProd(produtos.map(p => rede[p][m.valor]))]));
+        [...produtos.map(p => [rotulosProdutos[p], rede[p]]), ['TODOS', tot]].forEach(([rot, porMes]) => {
+            const sr = serieComparacao(porMes, meses, diasRede);
+            T.push(`${rot}: ` + meses.map((m, i) => sr[i] ? `${m.curto} vendas ${L(sr[i].vendas)}${vtxt(sr[i].vVendas)}, compras ${L(sr[i].entradas)}${vtxt(sr[i].vEntradas)}, estoque final ${L(sr[i].final)}${vtxt(sr[i].vFinal)}` : `${m.curto} –`).join(' | '));
+        });
+        if (meses.some(m => !mesCompleto(m))) T.push('(vendas e compras comparadas pela média por dia quando o mês está em andamento ou tem dias diferentes)');
+        T.push('');
+    }
     if (!detalhado) {
         produtos.forEach(p => { T.push(`== ${rotulosProdutos[p]}${postos.length > 1 ? ' (rede)' : ''} ==`); meses.forEach(m => { if (rede[p][m.valor]) T.push(linha(m.curto, rede[p][m.valor])); }); T.push(''); });
         if (postos.length > 1) {
@@ -151,11 +223,11 @@ function planilha(res) {
     const { meses, postos, dados } = res;
     const n = (v) => v === null || v === undefined ? '' : String(Math.round(v)).replace('.', ',');
     const pc = (x) => { const p = pctDe(x); return p === null ? '' : (p * 100).toFixed(2).replace('.', ','); };
-    const linhas = [['Posto', 'Produto', 'Mês', 'Estoque inicial', 'Entradas (notas)', 'Qtd notas', 'Empréstimos/devoluções', 'Ajustes', 'Notas após o último fechamento', 'Vendas', 'Estoque esperado', 'Estoque final (régua)', 'Diferença (L)', 'Diferença (%)', 'Situação']];
+    const linhas = [['Posto', 'Produto', 'Mês', 'Estoque inicial', 'Entradas (notas)', 'Qtd notas', 'Empréstimos/devoluções', 'Ajustes', 'Notas após o último fechamento', 'Vendas', 'Estoque esperado', 'Estoque final (régua)', 'Diferença (L)', 'Diferença (%)', 'Situação', 'Dias no mês', 'Vendas por dia', 'Compras por dia']];
     postos.forEach(po => meses.forEach(m => Object.entries(dados[po][m.valor]?.produtos || {}).forEach(([p, x]) => {
         if (!x) return;
         const pp = pctDe(x);
-        linhas.push([po, rotulosProdutos[p], m.curto, n(x.inicial), n(x.entradas), x.notas, n(x.emp), n(x.ajustes), n(x.pendente), n(x.vendas), n(x.esperado), n(x.final), n(x.diferenca), pc(x), pp === null ? '' : Math.abs(pp) <= TOLERANCIA_ESTOQUE ? 'OK' : (pp < 0 ? 'FALTA' : 'SOBRA')]);
+        linhas.push([po, rotulosProdutos[p], m.curto, n(x.inicial), n(x.entradas), x.notas, n(x.emp), n(x.ajustes), n(x.pendente), n(x.vendas), n(x.esperado), n(x.final), n(x.diferenca), pc(x), pp === null ? '' : Math.abs(pp) <= TOLERANCIA_ESTOQUE ? 'OK' : (pp < 0 ? 'FALTA' : 'SOBRA'), dados[po][m.valor].dias || '', n(x.vendas / (dados[po][m.valor].dias || 1)), n(x.entradas / (dados[po][m.valor].dias || 1))]);
     })));
     const csv = '﻿' + linhas.map(l => l.map(c => /[;"\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : c).join(';')).join('\r\n');
     const a = document.createElement('a');
