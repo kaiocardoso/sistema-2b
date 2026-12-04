@@ -4,6 +4,7 @@ import { configPostos, rotulosProdutos, getProdutosPermitidos, INICIO_EVOLUCAO, 
 import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico, registrarDescarga } from "./dados.js";
 import { novoRascunhoCarga, recebidoPorProduto } from "./cargas.js";
 import { produtoPelaDescricao } from "./xml-cargas.js";
+import { auth, serverTimestamp } from "./firebase.js";
 import { esc, num, temValor, hojeISO, somarDias, dataBR, limitesDoDia, aviso, comEspera, confirmar } from "./util.js";
 import { icone } from "./icones.js";
 
@@ -95,7 +96,7 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
             Object.entries(pt.itens).forEach(([p, l]) => {
                 if (!R[p] || !(n(l) > 0)) return;
                 D(p, dia).entradas += n(l); R[p].entradas += n(l);
-                R[p].notas.push({ dia, litros: n(l), numero: c.numero, fornecedor: c.fornecedor, id: c.id, descId: pt.k, chegada: msDaDataHora(pt.data), carga: c });
+                R[p].notas.push({ produto: p, dia, litros: n(l), numero: c.numero, fornecedor: c.fornecedor, id: c.id, descId: pt.k, chegada: msDaDataHora(pt.data), carga: c });
             });
             Object.entries(pt.transf).forEach(([p, t]) => {
                 if (!R[p]) return;
@@ -219,7 +220,7 @@ function conferir(ev) {
             return null;
         };
         const sugerirData = (grupo, m) => grupo.filter(x => x.tipo === 'nota').forEach(x =>
-            add('data', x.dia, `Nota ${x.numero ? 'NF ' + x.numero + ' ' : ''}(${num(x.litros)} L) está com chegada em ${dataBR(x.dia).slice(0, 5)}, mas o caixa registrou a descarga em ${dataBR(m.d).slice(0, 5)}.`, { posto: ev.posto, id: x.id, descId: x.descId, novaData: dataHoraLocal(m.ts) }));
+            add('data', x.dia, `Nota ${x.numero ? 'NF ' + x.numero + ' ' : ''}(${num(x.litros)} L) está com chegada em ${dataBR(x.dia).slice(0, 5)}, mas o caixa registrou a descarga em ${dataBR(m.d).slice(0, 5)}.`, { posto: ev.posto, id: x.id, descId: x.descId, produto: x.produto, novaData: dataHoraLocal(m.ts) }));
         ent.filter(x => !x.ok).forEach(x => { const m = casar([x], x.litros, x.dia); if (m && m.delta !== 0) sugerirData([x], m); });
         new Set(ent.filter(x => !x.ok).map(x => x.dia)).forEach(d => {
             const E = livres(ent, d); if (E.length < 2) return;
@@ -290,11 +291,33 @@ function quadroPontos(ev, comAcoes) {
     const grupos = Object.keys(TIPOS_PONTO).map(t => [t, lista.filter(x => x.tipo === t)]).filter(([, l]) => l.length);
     return `<details class="evo-pontos" ${pontosQueImportam(ev).length ? 'open' : ''}><summary>${icone('alerta')} <b>${pontosQueImportam(ev).length} ponto${pontosQueImportam(ev).length !== 1 ? 's' : ''} a conferir</b><span class="texto-suave"> · notas × descarga do caixa e digitação</span></summary>
         ${grupos.map(([t, l]) => `<div class="evo-grupo evo-grupo-${TIPOS_PONTO[t].cor}"><h5>${icone(TIPOS_PONTO[t].icone)} ${TIPOS_PONTO[t].titulo} · ${l.length}</h5><ul>${l.map(x => `<li><span><b>${esc(x.rot)}</b> · ${esc(x.texto)}</span>
-            ${admin && x.tipo === 'data' && x.id ? `<button type="button" class="botao botao-claro botao-mini" data-ponto="data" data-id="${esc(x.id)}" data-desc="${esc(x.descId || '')}" data-nova="${x.novaData}">Usar ${dataBR(x.novaData.slice(0, 10)).slice(0, 5)}</button>` : ''}
+            ${admin && x.tipo === 'data' && x.id ? `<button type="button" class="botao botao-claro botao-mini" data-ponto="data" data-id="${esc(x.id)}" data-desc="${esc(x.descId || '')}" data-produto="${esc(x.produto || '')}" data-nova="${x.novaData}">Usar ${dataBR(x.novaData.slice(0, 10)).slice(0, 5)}</button>` : ''}
             ${admin && x.tipo === 'semNota' ? `<button type="button" class="botao botao-claro botao-mini" data-ponto="nota" data-produto="${x.produto}" data-litros="${x.litros}" data-nova="${x.novaData}">Lançar nota</button>
                 <button type="button" class="botao botao-sucesso botao-mini" data-ponto="vincular" data-produto="${x.produto}" data-litros="${x.litros}" data-ts="${x.ts}" data-dia="${x.dia}">Vincular nota</button>` : ''}
         </li>`).join('')}</ul></div>`).join('')}
     </details>`;
+}
+
+// Muda a chegada só do produto indicado. Se a descarga tinha outros produtos (ex.: gasolina num dia e
+// diesel no outro), ela é dividida: o produto vai para uma descarga nova na data certa e o resto fica onde estava.
+export function moverChegada(carga, k, produto, novaData) {
+    const origem = k ? carga.descargas[k] : { ...(carga.recebimento || {}), itens: carga.itens || {} };
+    const itens = { ...(origem.itens || {}) };
+    const sozinho = !produto || Object.keys(itens).filter(p => Number(itens[p]) > 0).length <= 1 || !(Number(itens[produto]) > 0);
+    if (sozinho) return k ? { ...carga, descargas: { ...carga.descargas, [k]: { ...origem, data: novaData } } } : { ...carga, recebimento: { ...carga.recebimento, data: novaData } };
+    const litros = itens[produto];
+    delete itens[produto];
+    // descarga nova: registrada agora, pelo administrador (as regras do banco exigem isso)
+    const nova = (data, its) => ({
+        em: serverTimestamp(), por: auth.currentUser?.email, porNome: String(estado.perfil?.nome || 'Administrador').slice(0, 80),
+        data, responsavel: String(origem.responsavel || origem.porNome || 'Administrador').slice(0, 60).padEnd(2, '.'), itens: its,
+        obs: `Separada da ${k ? 'descarga' : 'nota'} para acertar a data de chegada${origem.obs ? ' · ' + origem.obs : ''}`.slice(0, 300)
+    });
+    const chave = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const descargas = k
+        ? { ...carga.descargas, [k]: { ...origem, itens }, [chave]: nova(novaData, { [produto]: litros }) }
+        : { r: nova(origem.data, itens), [chave]: nova(novaData, { [produto]: litros }) };
+    return { ...carga, descargas };
 }
 
 // ---------- Janela ----------
@@ -393,14 +416,13 @@ export function abrirEvolucao(posto) {
             novoRascunhoCarga({ posto, produto: b.dataset.produto, litros: Number(b.dataset.litros), dataRecebida: b.dataset.nova });
             return;
         }
-        const nota = ultimo.produtos.flatMap(p => ultimo.R[p].notas).find(x => x.id === b.dataset.id && (x.descId || '') === b.dataset.desc);
+        const nota = ultimo.produtos.flatMap(p => ultimo.R[p].notas).find(x => x.id === b.dataset.id && (x.descId || '') === b.dataset.desc && (!b.dataset.produto || x.produto === b.dataset.produto));
         if (!nota) return;
         await comEspera(b, async () => {
             try {
                 const { carga } = nota;
-                const k = b.dataset.desc;
-                await editarCarga(posto, k ? { ...carga, descargas: { ...carga.descargas, [k]: { ...carga.descargas[k], data: b.dataset.nova } } } : { ...carga, recebimento: { ...carga.recebimento, data: b.dataset.nova } }, carga);
-                registrarLog('carga', `Mudou a chegada da carga ${carga.numero ? 'NF ' + carga.numero + ' ' : ''}de ${posto} para ${dataBR(b.dataset.nova.slice(0, 10))} ${b.dataset.nova.slice(11)} (data da descarga do caixa)`);
+                await editarCarga(posto, moverChegada(carga, b.dataset.desc || null, nota.produto, b.dataset.nova), carga);
+                registrarLog('carga', `Mudou a chegada de ${rotulosProdutos[nota.produto] || nota.produto} da carga ${carga.numero ? 'NF ' + carga.numero + ' ' : ''}de ${posto} para ${dataBR(b.dataset.nova.slice(0, 10))} ${b.dataset.nova.slice(11)} (data da descarga do caixa)`);
                 aviso('Data de chegada ajustada.');
                 carregar();
             } catch (err) { console.error(err); aviso('Não foi possível ajustar: ' + err.message, 'erro'); }
