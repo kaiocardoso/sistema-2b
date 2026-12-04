@@ -6,6 +6,7 @@ import { abrirCaixa } from "./caixa.js";
 import { abrirGerente } from "./gerente.js";
 import { abrirGestor, atualizarVendasHoje } from "./gestor.js";
 import { abrirFrentista } from "./treino.js";
+import { abrirEvolucaoMensal } from "./evolucao-mensal.js";
 import { emailDoLoginFrentista } from "./treino-dados.js";
 import { abrirHistorico, fecharHistorico } from "./historico.js";
 import { ativarAcoesEmprestimo } from "./emprestimos.js";
@@ -168,6 +169,7 @@ document.addEventListener('click', (e) => {
     if (acao === 'historico-gestor') abrirHistorico(false);
     if (acao === 'fechar-historico') fecharHistorico();
     if (acao === 'relatorio-evolucao') abrirRelatorioEvolucao();
+    if (acao === 'evolucao-mensal') abrirEvolucaoMensal();
     if (acao === 'atualizar-evolucao') comEspera(alvo, carregarEvolucaoGestor);
     if (acao === 'atualizar-vendas') comEspera(alvo, atualizarVendasHoje);
     if (acao === 'atualizar-log') comEspera(alvo, carregarLog);

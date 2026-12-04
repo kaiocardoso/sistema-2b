@@ -1056,3 +1056,32 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .fr-dica { align-self: end; margin: 0 0 6px; }
 .ainda-padrao { color: #A86A00; font-weight: 800; }
 .fr-senha-padrao { margin: 0; }
+
+/* ---------------- Evolução mês a mês ---------------- */
+.janela-mensal { max-width: 1000px; }
+.mm-filtros { display: flex; flex-direction: column; gap: 10px; }
+.mm-meses, .mm-tipo { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
+.mm-botoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.mm-explica { margin-top: 10px; }
+.mm-resultado { margin-top: 12px; display: flex; flex-direction: column; gap: 14px; overflow-x: auto; }
+.mm-resultado h3 { margin: 6px 0 0; font-size: 1rem; font-weight: 900; }
+.mm-posto { display: flex; flex-direction: column; gap: 10px; border-top: 2px solid var(--borda); padding-top: 10px; }
+.mm-tabela { width: 100%; border-collapse: collapse; font-size: .88rem; background: #fff; border-radius: 12px; overflow: hidden; }
+.mm-tabela th, .mm-tabela td { padding: 7px 10px; border-bottom: 1px solid var(--borda); text-align: right; white-space: nowrap; }
+.mm-tabela th:first-child, .mm-tabela td:first-child { text-align: left; white-space: normal; }
+.mm-tabela thead th { background: #2A2421; color: #fff; font-weight: 800; }
+.mm-tabela td small { display: block; font-size: .74rem; font-weight: 700; color: var(--texto-3); }
+.mm-esperado td, .mm-var td { color: var(--texto-2); }
+.mm-final td { font-weight: 800; }
+.mm-dif td { background: #FAF8F6; }
+.mm-tabela td.ok b, .mm-tabela td.ok small { color: var(--verde-escuro); }
+.mm-tabela td.fora b, .mm-tabela td.fora small { color: var(--vermelho-escuro); }
+.mm-total td { background: #F6F3F0; font-weight: 800; }
+@media print {
+    #relatorio-impressao.mm-impressao .mm-tabela { margin-bottom: 8px; page-break-inside: avoid; }
+    #relatorio-impressao.mm-impressao .mm-tabela thead th { background: #2A2421 !important; color: #fff !important; }
+    #relatorio-impressao.mm-impressao td small { display: block; font-size: 7.5pt; color: #555; }
+    #relatorio-impressao.mm-impressao td.fora b { color: #B00; }
+    #relatorio-impressao.mm-impressao td.ok b { color: #070; }
+    #relatorio-impressao.mm-impressao .mm-posto { page-break-inside: avoid; }
+}
