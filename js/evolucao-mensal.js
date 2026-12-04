@@ -73,7 +73,9 @@ const LINHAS = [
     ['esperado', '= Estoque esperado', L],
     ['final', 'Estoque final (régua)', L]
 ];
-const classe = (x) => { const p = pctDe(x); return p === null ? '' : Math.abs(p) <= TOLERANCIA_ESTOQUE ? 'ok' : 'fora'; };
+// cor: verde = dentro da tolerância; fora dela, vermelho = falta (−) e laranja = sobra (+)
+const classe = (x) => { const p = pctDe(x); return p === null ? '' : Math.abs(p) <= TOLERANCIA_ESTOQUE ? 'ok' : p < 0 ? 'fora falta' : 'fora sobra'; };
+const legenda = `<p class="mm-legenda"><span class="ok">● Dentro da tolerância (até ${(TOLERANCIA_ESTOQUE * 100).toLocaleString('pt-BR')}% para mais ou para menos)</span><span class="falta">● Falta acima da tolerância (−)</span><span class="sobra">● Sobra acima da tolerância (+)</span></p>`;
 
 function tabelaProdutoMeses(titulo, porMes, meses) {
     const cols = meses.filter(m => porMes[m.valor]);
@@ -106,13 +108,13 @@ function htmlResumido(res) {
         <table class="mm-tabela mm-postos"><thead><tr><th>Posto</th>${produtos.map(p => `<th>${rotulosProdutos[p]}</th>`).join('')}</tr></thead><tbody>
         ${postos.map(po => `<tr><td>${esc(po)}</td>${produtos.map(p => { const lista = meses.map(m => dados[po][m.valor]?.produtos?.[p]).filter(Boolean); const t = somar(lista); return `<td class="${classe(t)}">${t ? `<b>${sinal(t.diferenca)}</b><small>${pctTxt(pctDe(t))}</small>` : '–'}</td>`; }).join('')}</tr>`).join('')}
         </tbody></table>` : '';
-    return blocos + porPosto;
+    return legenda + blocos + porPosto;
 }
 
 // Detalhado: cada posto com cada produto mês a mês
 function htmlDetalhado(res) {
     const { meses, postos, dados } = res;
-    return postos.map(po => {
+    return legenda + postos.map(po => {
         const prods = ordenar([...new Set(meses.flatMap(m => Object.keys(dados[po][m.valor]?.produtos || {})))]);
         const tabelas = prods.map(p => tabelaProdutoMeses(rotulosProdutos[p], Object.fromEntries(meses.map(m => [m.valor, dados[po][m.valor]?.produtos?.[p]]).filter(([, v]) => v)), meses)).join('');
         const inicio = meses.map(m => dados[po][m.valor]).find(d => d && !d.erro);

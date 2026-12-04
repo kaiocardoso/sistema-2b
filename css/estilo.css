@@ -1085,3 +1085,11 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
     #relatorio-impressao.mm-impressao td.ok b { color: #070; }
     #relatorio-impressao.mm-impressao .mm-posto { page-break-inside: avoid; }
 }
+.mm-tabela td.fora.sobra b, .mm-tabela td.fora.sobra small { color: #B45F00; }
+.mm-legenda { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: .82rem; font-weight: 700; margin: 0; }
+.mm-legenda .ok { color: var(--verde-escuro); } .mm-legenda .falta { color: var(--vermelho-escuro); } .mm-legenda .sobra { color: #B45F00; }
+@media print {
+    #relatorio-impressao.mm-impressao td.fora.sobra b { color: #A65400; }
+    #relatorio-impressao.mm-impressao .mm-legenda { display: flex; gap: 14px; font-size: 8pt; }
+    #relatorio-impressao.mm-impressao .mm-legenda .ok { color: #070; } #relatorio-impressao.mm-impressao .mm-legenda .falta { color: #B00; } #relatorio-impressao.mm-impressao .mm-legenda .sobra { color: #A65400; }
+}
