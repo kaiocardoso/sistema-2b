@@ -53,7 +53,7 @@ function etiqueta(info, ts, analise) {
     switch (info.evento) {
         case 'fechamento': return ['Fechamento de turno' + dia, 'chip-verde'];
         case 'correcao': return [`Correção do fechamento das ${hora(info.substitui)}` + dia, 'chip-azul'];
-        case 'encerrantes': return ['Encerrantes', 'chip-amarelo'];
+        case 'encerrantes': return [info.correcaoEncerrantes ? 'Encerrantes corrigidos pelo gerente' : 'Encerrantes', 'chip-amarelo'];
         case 'atualizacao': return ['Atualização do gerente', 'chip-amarelo'];
     }
     if (analise.idsValidos.has(ts)) return ['Fechamento de turno' + dia, 'chip-verde'];
@@ -88,6 +88,7 @@ function registro(info, ts, posto, analise, i = 0) {
             <div><h4 class="titulo-tanques">Tanques</h4>${tanques}</div>
             <div><h4 class="titulo-encerrantes">Encerrantes</h4>${bicos}</div>
         </div>
+        ${info.correcaoEncerrantes && info.motivoCorrecao ? `<p class="registro-motivo"><b>Motivo:</b> ${esc(info.motivoCorrecao)}</p>` : ''}
         ${podeAnular ? `<div class="registro-acoes"><button type="button" class="botao botao-texto" data-anular="${ts}">Excluir este lançamento</button></div>` : ''}
     </div>`;
 }

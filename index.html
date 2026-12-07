@@ -233,6 +233,24 @@
                 </div></div>
             </section>
 
+            <section class="secao tom-amarelo entrar" style="--i:2" data-secao="gerente-encerrantes" data-padrao="fechada">
+                <button type="button" class="secao-cabeca">
+                    <span class="secao-icone"><i data-icone="relogio"></i></span>
+                    <span class="secao-titulos"><strong>Corrigir encerrantes</strong><small>Quando a leitura de algum bico foi digitada errada</small></span>
+                    <span id="gerente-enc-data" class="chip chip-cinza secao-resumo"></span>
+                    <i data-icone="seta" class="secao-seta"></i>
+                </button>
+                <div class="secao-corpo"><div class="secao-interno">
+                    <p class="dica">Os campos já vêm com a última leitura salva. Mude só o bico que está errado e salve. A correção fica no histórico com o seu nome.</p>
+                    <form id="form-enc-gerente" class="pilha">
+                        <div id="campos-enc-gerente" class="grade-campos"></div>
+                        <div><label class="rotulo" for="enc-gerente-motivo">Motivo da correção</label>
+                            <input id="enc-gerente-motivo" class="campo" maxlength="200" required placeholder="Ex.: bico 3 digitado com um zero a mais"></div>
+                        <button type="submit" class="botao botao-secundario botao-grande"><i data-icone="check"></i> Salvar encerrantes corrigidos</button>
+                    </form>
+                </div></div>
+            </section>
+
             <section class="secao tom-azul entrar" style="--i:3" data-secao="gerente-emprestimos">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone icone-azul"><i data-icone="troca"></i></span>
