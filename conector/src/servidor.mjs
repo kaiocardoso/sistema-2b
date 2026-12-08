@@ -5,6 +5,10 @@ import { timingSafeEqual } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { carregar, versaoNoSite, S, lerConfig } from './sistema.mjs';
+import { webcrypto } from 'node:crypto';
+
+// Node 18 (o do Ubuntu 24.04) não tem o "crypto" global que a biblioteca do Firebase usa
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 import { registrar } from './ferramentas.mjs';
 
 const ARQ_CONFIG = process.env.POSTOS_CONFIG || '/etc/postos2b-mcp/config.json';

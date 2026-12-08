@@ -31,6 +31,8 @@ async function prepararArquivos() {
     const { versao, arquivos } = await versaoNoSite();
     const dir = join(PASTA, versao.replace(/[^\w.-]/g, '_'));
     await mkdir(join(dir, 'js'), { recursive: true });
+    // os arquivos do site são módulos (import/export); no Node 18 isso precisa estar dito num package.json
+    await writeFile(join(dir, 'package.json'), '{"type":"module"}\n');
     // ponte: o firebase.js do site importa a biblioteca do navegador; aqui usamos a do Node
     await writeFile(join(dir, 'js', 'firebase-ponte.mjs'), Object.keys(globalThis.__fb2b).map(k => `export const ${k} = globalThis.__fb2b.${k};`).join('\n') + '\n');
     for (const a of arquivos) {
