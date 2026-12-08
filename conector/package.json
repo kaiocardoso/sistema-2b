@@ -1,0 +1,19 @@
+{
+  "name": "postos2b-mcp",
+  "version": "1.0.0",
+  "description": "Conector do Claude (MCP) do Sistema Postos 2B - somente leitura",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "esbuild": "^0.28.2",
+    "firebase": "^10.8.0",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "type": "module"
+}
