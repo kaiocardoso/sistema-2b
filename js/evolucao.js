@@ -140,7 +140,8 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
             const x = { ...(r.dias[d] || { vendas: 0, entradas: 0, emp: 0, descarga: 0, regua: null, fechamentos: 0 }) };
             if (livro === null) return { d, ...x, esperado: null, difAcum: null, difDia: null };
             // régua zerada sem motivo (o tanque não podia ter esvaziado): fora da conta
-            if (x.regua === 0 && (disponivelDia ?? 0) + x.entradas + x.emp - x.vendas > 300) { r.estranhos.push({ tipo: 'zero', dia: d }); x.regua = null; }
+            // (sobra no fundo de até 4% do tanque é normal: a bomba para de puxar e a régua marca 0)
+            if (x.regua === 0 && (disponivelDia ?? 0) + x.entradas + x.emp - x.vendas > Math.max(300, 0.04 * (configPostos[posto]?.[p] || 0))) { r.estranhos.push({ tipo: 'zero', dia: d }); x.regua = null; }
             const base = (disponivelDia ?? 0) + x.entradas + Math.max(0, x.emp);
             livro += x.entradas + x.emp - x.vendas;
             let difAcum = null, difDia = null, pctDia = null;
