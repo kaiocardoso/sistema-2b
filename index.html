@@ -44,6 +44,17 @@
                     + '<button id="falha-recarregar" style="width:100%;padding:14px;border:0;border-radius:12px;background:#EC3237;color:#fff;font-weight:800;font-size:1rem;cursor:pointer">Recarregar o sistema</button>'
                     + '<p style="margin:12px 0 0;color:#8A807A;font-size:.78rem">Se continuar, tire uma foto desta tela e mande para o responsável.<br>' + (erros.slice(0, 3).join(' · ') || 'sem mensagem de erro') + '<br>' + navigator.userAgent.replace(/[<>]/g, '') + '</p></div>';
                 document.body.appendChild(d);
+                // teste de conexão: mostra o que este computador consegue acessar
+                var testes = [['Site do sistema', 'js/vendor/firebase-10.8.0.js', false], ['Login (Google)', 'https://identitytoolkit.googleapis.com/', true], ['Banco de dados (Google)', 'https://rede-2b-default-rtdb.firebaseio.com/.json', true]];
+                var lista = document.createElement('p');
+                lista.setAttribute('style', 'margin:10px 0 0;font-size:.85rem;color:#2A2421');
+                d.firstChild.insertBefore(lista, d.firstChild.lastChild);
+                Promise.all(testes.map(function (t) {
+                    var limite = new Promise(function (ok) { setTimeout(function () { ok('lento ou bloqueado'); }, 8000); });
+                    var ida = fetch(t[1] + (t[1].indexOf('?') < 0 ? '?t=' : '&t=') + Date.now(), t[2] ? { mode: 'no-cors', cache: 'no-store' } : { cache: 'no-store' })
+                        .then(function (r) { return t[2] || r.ok ? 'ok' : 'erro ' + r.status; }, function () { return 'bloqueado'; });
+                    return Promise.race([ida, limite]).then(function (r) { return '<b>' + t[0] + ':</b> ' + (r === 'ok' ? '✅ ok' : '❌ ' + r); });
+                })).then(function (rs) { lista.innerHTML = 'Teste de conexão deste computador:<br>' + rs.join('<br>'); });
                 document.getElementById('falha-recarregar').onclick = function () {
                     this.textContent = 'Recarregando…';
                     var limpar = [];

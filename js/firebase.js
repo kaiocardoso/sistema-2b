@@ -1,7 +1,8 @@
 // Conexão com o Firebase (banco + login)
-import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getDatabase, ref, set, get, update, push, serverTimestamp, onValue, query, orderByChild, orderByKey, equalTo, startAt, endAt, limitToLast } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-import { getAuth, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword, updatePassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+// A biblioteca do Firebase fica guardada no próprio site (js/vendor): não depende do gstatic.com, que alguns provedores bloqueiam
+import { initializeApp, deleteApp } from "./vendor/firebase-10.8.0.js";
+import { getDatabase, ref, set, get, update, push, serverTimestamp, onValue, query, orderByChild, orderByKey, equalTo, startAt, endAt, limitToLast } from "./vendor/firebase-10.8.0.js";
+import { getAuth, initializeAuth, inMemoryPersistence, createUserWithEmailAndPassword, updatePassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserSessionPersistence } from "./vendor/firebase-10.8.0.js";
 import { firebaseConfig } from "./config.js";
 
 const app = initializeApp(firebaseConfig);
