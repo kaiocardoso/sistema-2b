@@ -20,6 +20,7 @@ for (const [nome, args, conf] of [
   ['emprestimos', {}, t => t.includes('POSTO FLEX emprestou 5.000 L de DIESEL S-10 para NOSSO POSTO · devolvido 2.000 · falta 3.000')],
   ['registro_atividades', {}, t => t.includes('Corrigiu encerrantes')],
   ['evolucao_estoque', { posto: 'GOMES SERPA' }, t => t.includes('EVOLUÇÃO DO ESTOQUE')],
+  ['evolucao_estoque', { posto: 'NOSSO POSTO' }, t => t.includes('NOSSO POSTO deve 3.000L de DIESEL S-10 ao POSTO FLEX')],
   ['evolucao_mensal', { posto: 'GOMES SERPA' }, t => t.includes('MÊS A MÊS')],
   ['portal_frentista', {}, t => t.includes('Portal do Frentista')],
   ['estoque_atual', { posto: 'Posto Inexistente' }, (t, e) => e && t.includes('não encontrado')]

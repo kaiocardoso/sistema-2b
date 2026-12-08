@@ -52,10 +52,17 @@ export function escutarDados() {
     });
 }
 
+// Sem a escuta em tempo real (ex.: conector do Claude), lê os empréstimos uma vez antes de calcular
+export async function garantirEmprestimos() {
+    if (estado.emprestimosAoVivo) return;
+    try { estado.emprestimos = (await get(ref(db, CAMINHO.emprestimos))).val() || {}; }
+    catch (e) { console.warn('empréstimos não lidos', e); }
+}
+
 // Empréstimos: gestor geral lê tudo; os demais só os que envolvem seus postos
 export function escutarEmprestimos() {
     const partes = {};
-    const juntar = () => { estado.emprestimos = Object.assign({}, ...Object.values(partes)); estado.aoMudarEmprestimos(); };
+    const juntar = () => { estado.emprestimos = Object.assign({}, ...Object.values(partes)); estado.emprestimosAoVivo = true; estado.aoMudarEmprestimos(); };
     const base = ref(db, CAMINHO.emprestimos);
     if (estado.perfil.todos === true) {
         escutas.push(onValue(base, (snap) => { partes.todos = snap.val() || {}; juntar(); }, erroLeitura));

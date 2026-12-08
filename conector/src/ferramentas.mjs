@@ -21,6 +21,8 @@ const postoValido = (posto) => {
 };
 const postosDe = (posto) => posto ? [postoValido(posto)] : m().D.estado.postos;
 const rot = (p) => m().C.rotulosProdutos[p] || p;
+// a evolução usa os empréstimos do estado do app (no site vêm de uma escuta em tempo real)
+const carregarEmprestimos = async () => { m().D.estado.emprestimos = await ler(m().F.CAMINHO.emprestimos) || {}; };
 const isoOk = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'use AAAA-MM-DD');
 
 // ---------------- ferramentas ----------------
@@ -113,6 +115,7 @@ export function registrar(server) {
         { posto: z.string().optional(), inicio: isoOk.optional().describe('padrão: dia 1 do mês atual'), fim: isoOk.optional().describe('padrão: hoje') },
         async ({ posto, inicio, fim }) => {
             const { E } = m();
+            await carregarEmprestimos();
             const ini = inicio || hoje().slice(0, 8) + '01', f = fim || hoje();
             const lista = [];
             for (const p of postosDe(posto)) {
@@ -133,6 +136,7 @@ export function registrar(server) {
         { meses: z.array(z.string().regex(/^\d{4}-\d{2}$/)).optional().describe('Meses AAAA-MM (padrão: todos desde o início da evolução)'), posto: z.string().optional(), detalhado: z.boolean().optional().describe('true = cada posto e produto; false = rede resumida') },
         async ({ meses, posto, detalhado }) => {
             const { E, M } = m();
+            await carregarEmprestimos();
             let lista = E.mesesEvolucao().slice().reverse();
             if (meses?.length) lista = lista.filter(x => meses.includes(x.valor.slice(0, 7)));
             if (!lista.length) throw new Error('nenhum mês válido (a evolução começa em novembro/2026)');

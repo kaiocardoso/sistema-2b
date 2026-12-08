@@ -1,7 +1,7 @@
 // Evolução do estoque: estoque inicial + notas recebidas ± empréstimos − vendas = estoque esperado,
 // comparado com a régua dos fechamentos. Começa em INICIO_EVOLUCAO (quando todos os postos já usavam o sistema).
 import { configPostos, rotulosProdutos, getProdutosPermitidos, INICIO_EVOLUCAO, inicioEvolucao, TOLERANCIA_ESTOQUE, diaDasVendasPelaHora, unidade, ehManual } from "./config.js";
-import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico, registrarDescarga } from "./dados.js";
+import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico, registrarDescarga, garantirEmprestimos } from "./dados.js";
 import { novoRascunhoCarga, recebidoPorProduto } from "./cargas.js";
 import { produtoPelaDescricao } from "./xml-cargas.js";
 import { auth, serverTimestamp } from "./firebase.js";
@@ -36,7 +36,7 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
     const produtos = produtosEvolucao(posto);
     const [inicioBusca] = limitesDoDia(somarDias(isoIni, -35));   // até 35 dias antes, para achar o estoque inicial
     const [, fimBusca] = limitesDoDia(somarDias(isoFim, 2));
-    const [hist, cargas] = await Promise.all([buscarHistorico(posto, inicioBusca, Math.min(fimBusca, Date.now() + 60000)), buscarCargas(posto, 300)]);
+    const [hist, cargas] = await Promise.all([buscarHistorico(posto, inicioBusca, Math.min(fimBusca, Date.now() + 60000)), buscarCargas(posto, 300), garantirEmprestimos()]);
     const { validos } = analisarHistorico(hist);
     validos.sort((a, b) => a.ts - b.ts);
     const ajustes = ajustesDoHistorico(hist).map(a => ({ ...a, dia: diaDe(a.ts) }));
