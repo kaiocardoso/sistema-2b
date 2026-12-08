@@ -22,6 +22,40 @@
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="css/estilo.css">
+    <script>
+        // Vigia: se o sistema não carregar (internet ruim, navegador antigo, arquivo velho guardado),
+        // mostra o motivo e um botão para recarregar limpando a cópia guardada.
+        (function () {
+            var erros = [];
+            window.addEventListener('error', function (e) { erros.push((e.message || 'erro') + (e.filename ? ' (' + e.filename.split('/').pop() + ')' : '')); }, true);
+            window.addEventListener('unhandledrejection', function (e) { erros.push(String(e.reason && (e.reason.message || e.reason))); });
+            function aviso() {
+                if (window.__sistema2bOk || document.getElementById('falha-carga')) return;
+                var m = navigator.userAgent.match(/Chrome\/(\d+)/), versao = m ? Number(m[1]) : null;
+                var motivo = !navigator.onLine ? 'Este computador está sem internet.'
+                    : versao && versao < 100 ? 'O navegador está desatualizado (Chrome ' + versao + '). Atualize o Google Chrome.'
+                    : 'Não foi possível carregar o sistema. Pode ser a internet lenta ou uma cópia antiga guardada no computador.';
+                var d = document.createElement('div');
+                d.id = 'falha-carga';
+                d.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:rgba(42,36,33,.6);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Nunito,Arial,sans-serif');
+                d.innerHTML = '<div style="background:#fff;border-radius:18px;max-width:440px;width:100%;padding:22px;box-shadow:0 10px 40px rgba(0,0,0,.3)">'
+                    + '<h2 style="margin:0 0 8px;color:#CF2228">O sistema não carregou</h2>'
+                    + '<p style="margin:0 0 12px;color:#2A2421;font-size:1rem">' + motivo + '</p>'
+                    + '<button id="falha-recarregar" style="width:100%;padding:14px;border:0;border-radius:12px;background:#EC3237;color:#fff;font-weight:800;font-size:1rem;cursor:pointer">Recarregar o sistema</button>'
+                    + '<p style="margin:12px 0 0;color:#8A807A;font-size:.78rem">Se continuar, tire uma foto desta tela e mande para o responsável.<br>' + (erros.slice(0, 3).join(' · ') || 'sem mensagem de erro') + '<br>' + navigator.userAgent.replace(/[<>]/g, '') + '</p></div>';
+                document.body.appendChild(d);
+                document.getElementById('falha-recarregar').onclick = function () {
+                    this.textContent = 'Recarregando…';
+                    var limpar = [];
+                    try { if (navigator.serviceWorker) limpar.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) { }
+                    try { if (window.caches) limpar.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) { }
+                    Promise.all(limpar).catch(function () { }).then(function () { location.reload(); });
+                };
+            }
+            setTimeout(aviso, 12000);
+            window.addEventListener('load', function () { setTimeout(aviso, 6000); });
+        })();
+    </script>
     <script type="module" src="js/app.js"></script>
 </head>
 <body>

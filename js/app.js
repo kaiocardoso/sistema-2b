@@ -189,3 +189,4 @@ ativarAcoesEmprestimo();
 ativarAcoesOcorrencia();
 ativarCargas();
 preencherOpcoesLogin();
+window.__sistema2bOk = true;   // o vigia do index.html sabe que o sistema carregou
