@@ -9,6 +9,7 @@ import { vendasDoPeriodo } from "./vendas.js";
 import { icone } from "./icones.js";
 import { iniciarLog } from "./log.js";
 import { iniciarFechamentosAdm } from "./fechamentos-adm.js";
+import { iniciarConector } from "./conector.js";
 import { abrirHistoricoPosto } from "./historico-posto.js";
 import { carregarAfericoesGestor } from "./afericoes.js";
 import { carregarManutencaoGestor } from "./manutencao.js";
@@ -46,7 +47,7 @@ export function abrirGestor() {
     carregarManutencaoGestor();
     carregarCargasGestor();
     // registro de atividades: só para o administrador
-    if (admin) { $('secao-log').classList.remove('oculto'); iniciarLog(); iniciarFechamentosAdm(); }
+    if (admin) { $('secao-log').classList.remove('oculto'); iniciarLog(); iniciarFechamentosAdm(); iniciarConector(); }
 }
 
 const nomeBonito = (n) => String(n).toLowerCase().replace(/(^|\s)\S/g, l => l.toUpperCase());

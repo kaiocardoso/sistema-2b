@@ -5,8 +5,8 @@
     "perfis": {
       "$chave": {
         ".read": "auth != null && auth.token.email != null && $chave === auth.token.email.toLowerCase().replace('.', ',')",
-        ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app' && $chave.beginsWith('f,') && (!newData.exists() || newData.child('papel').val() === 'frentista')",
-        ".validate": "newData.child('papel').val() === 'frentista' && newData.child('nome').isString() && newData.child('usuario').isString() && newData.child('posto').isString() && !newData.child('postos').exists()"
+        ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app' && (($chave.beginsWith('f,') && (!newData.exists() || newData.child('papel').val() === 'frentista')) || ($chave.beginsWith('claude,') && (!newData.exists() || (newData.child('papel').val() === 'gestor' && newData.child('conector').val() === true))))",
+        ".validate": "$chave.beginsWith('claude,') || (newData.child('papel').val() === 'frentista' && newData.child('nome').isString() && newData.child('usuario').isString() && newData.child('posto').isString() && !newData.child('postos').exists())"
       }
     },
     "postos_2b_dados_oficial": {
@@ -445,6 +445,10 @@
           ".validate": "(data.exists() && newData.val() === data.val())"
         }
       }
+    },
+    "postos_2b_conector": {
+      ".read": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+      ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'"
     }
   }
 }

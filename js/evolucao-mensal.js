@@ -189,7 +189,7 @@ function htmlDetalhado(res) {
 const explicacao = `Estoque inicial = régua do último fechamento antes do mês. Entradas = notas recebidas no mês. Esperado = inicial + entradas ± empréstimos e ajustes − vendas. Estoque final = régua do último fechamento do mês. Diferença = final − esperado (sobra + / falta −); % sobre o estoque disponível (inicial + entradas). Tolerância: ${(TOLERANCIA_ESTOQUE * 100).toLocaleString('pt-BR')}%.`;
 
 // ---------- Texto e planilha ----------
-function textoMensal(res, detalhado) {
+export function textoMensal(res, detalhado) {
     const { meses, postos, produtos, dados, rede } = res;
     const T = [`EVOLUÇÃO DO ESTOQUE MÊS A MÊS - REDE 2B`, `${meses.map(m => m.curto).join(', ')} · ${postos.length > 1 ? postos.length + ' postos' : postos[0]} · gerado em ${new Date().toLocaleString('pt-BR')}`, ''];
     const linha = (rot, x) => `${rot}: inicial ${L(x.inicial)} | entradas ${L(x.entradas)} | empr./ajustes ${sinal(x.outros)} | vendas ${L(x.vendas)} | final ${L(x.final)} | DIF ${sinal(x.diferenca)} (${pctTxt(pctDe(x))})`;

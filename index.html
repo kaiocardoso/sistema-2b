@@ -700,6 +700,20 @@
                 </div></div>
             </section>
 
+            <section data-aba="painel" id="secao-conector" class="secao tom-roxo entrar oculto" style="--i:4" data-secao="gestor-conector" data-padrao="fechada">
+                <button type="button" class="secao-cabeca">
+                    <span class="secao-icone"><i data-icone="grafico"></i></span>
+                    <span class="secao-titulos"><strong>Conector do Claude</strong><small>Acesso somente leitura para o Claude consultar o sistema</small></span>
+                    <span id="conector-resumo" class="chip chip-cinza secao-resumo"></span>
+                    <i data-icone="seta" class="secao-seta"></i>
+                </button>
+                <div class="secao-corpo"><div class="secao-interno">
+                    <p class="dica">O conector deixa o Claude ler estoque, vendas, fechamentos, evolução, cargas e empréstimos para responder suas perguntas. Ele <b>não altera nada</b>: o login dele só consulta. Ele fica instalado no servidor da frota.</p>
+                    <div id="conector-situacao" class="conector-situacao"></div>
+                    <button type="button" class="botao botao-primario" id="conector-criar"><i data-icone="check"></i> Criar acesso do conector</button>
+                </div></div>
+            </section>
+
             <section data-aba="painel" id="secao-fechamentos" class="secao tom-amarelo entrar oculto" style="--i:3" data-secao="gestor-fechamentos" data-padrao="fechada">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="check"></i></span>
