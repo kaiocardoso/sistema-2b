@@ -1108,3 +1108,12 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 }
 #campos-enc-gerente .campo.mudou { border-color: var(--amarelo); background: #FFF8E1; font-weight: 800; }
 .registro-motivo { margin: 6px 0 0; font-size: .86rem; color: var(--texto-2); }
+
+/* Preço de compra × bandeira branca */
+.compra-ok { color: var(--verde-escuro); }
+.compra-acima { color: var(--vermelho-escuro); }
+.compra-linha-acima td { background: var(--vermelho-claro); }
+.compra-falta { color: #A35F00; font-weight: 700; text-align: center !important; white-space: normal !important; }
+.legenda-compras { display: flex; gap: 16px; flex-wrap: wrap; font-size: .78rem; font-weight: 800; margin: 8px 0 0; }
+#compras-cards:empty, #compras-produtos:empty { display: none; }
+#compras-cards { margin: 14px 0; }

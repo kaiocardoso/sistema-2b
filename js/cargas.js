@@ -4,6 +4,7 @@
 import { configPostos, rotulosProdutos, TOLERANCIA_ESTOQUE, unidade, diaDasVendasPelaHora } from "./config.js";
 import { estado, cargaGravada, lancarCarga, registrarDescarga, estornarRecebimento, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa } from "./dados.js";
 import { lerXML, numeroDaChave } from "./xml-cargas.js";
+import { salvarPrecosNota } from "./compras.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
 import { icone } from "./icones.js";
 
@@ -286,6 +287,8 @@ async function lancar(r, botao) {
                 const ja = c.chave ? await cargaGravada(r.posto, c.chave) : null;
                 if (ja && ja.status !== 'cancelada') { r.duplicada = ja.status; desenharRascunhos(); aviso(textoDuplicada(r), 'erro'); return false; }
                 await lancarCarga(r.posto, c, r.jaRecebida ? { data: r.dataRecebida, responsavel: 'Lançada já recebida' } : null, ja);
+                // preço de cada produto, para o comparativo com a bandeira branca (se falhar, a carga já está lançada)
+                if (r.precos && c.chave) salvarPrecosNota({ ...r, ...c, valor: c.valor }).catch(e => console.warn('preço da nota não gravado', e));
                 registrarLog('carga', `Lançou carga ${c.numero ? 'NF ' + c.numero + ' ' : ''}para ${r.posto} (${c.fornecedor}): ${resumoItens(c.itens)}, ${reais(c.valor)}${r.jaRecebida ? ', já recebida em ' + dataHoraLocal(r.dataRecebida) : ''}`);
                 aviso(`Carga lançada para ${r.posto}!`);
             }

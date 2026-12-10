@@ -44,6 +44,17 @@ function transporteNFe(doc) {
     return partes.join(' · ').slice(0, 300);
 }
 
+// Valor de cada produto da nota (para o comparativo de preço de compra)
+function precosDosItens(itens) {
+    const r = {};
+    itens.forEach(i => {
+        if (!i.produto || !(i.litros > 0) || !(i.vProd > 0)) return;
+        const x = r[i.produto] || (r[i.produto] = { litros: 0, vProd: 0 });
+        x.litros += i.litros; x.vProd = Math.round((x.vProd + i.vProd) * 100) / 100;
+    });
+    return r;
+}
+
 function lerNFe(doc) {
     const inf = doc.getElementsByTagName('infNFe')[0];
     const chave = so(inf.getAttribute('Id'));
@@ -67,7 +78,7 @@ function lerNFe(doc) {
             else if (!emLitros && !/M3|M³/.test(un)) return;
         } else if (!emLitros && !/M3|M³/.test(un) && !comb) return;   // item que não é combustível (ex.: frete)
         if (/M3|M³/.test(un)) litros *= 1000;
-        itens.push({ produto, litros: Math.round(litros), descricao: txt(prod, 'xProd'), ...(aviso ? { aviso } : {}) });
+        itens.push({ produto, litros: Math.round(litros), descricao: txt(prod, 'xProd'), vProd: Number(txt(prod, 'vProd')) || 0, ...(aviso ? { aviso } : {}) });
     });
     if (temArla && !itens.length) return { soArla: true, numero: txt(doc.getElementsByTagName('ide')[0], 'nNF') };
     return {
@@ -76,7 +87,7 @@ function lerNFe(doc) {
         dataEmissao: dataDe(txt(doc.getElementsByTagName('ide')[0], 'dhEmi') || txt(doc.getElementsByTagName('ide')[0], 'dEmi')),
         fornecedor: txt(doc.getElementsByTagName('emit')[0], 'xNome'),
         cnpjDestino: dest, valor: Number(txt(doc.getElementsByTagName('ICMSTot')[0], 'vNF')) || 0,
-        itens, transporte: transporteNFe(doc)
+        itens, transporte: transporteNFe(doc), precos: precosDosItens(itens)
     };
 }
 

@@ -449,6 +449,83 @@
     "postos_2b_conector": {
       ".read": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
       ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'"
+    },
+    "postos_2b_compras": {
+      ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('todos').val() === true || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
+      "$chave": {
+        ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+        ".validate": "$chave.length === 44 && newData.hasChildren(['posto','dataEmissao','vNF','itens','em','por'])",
+        "posto": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "numero": {
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "dataEmissao": {
+          ".validate": "newData.isString() && newData.val().length === 10"
+        },
+        "fornecedor": {
+          ".validate": "newData.isString() && newData.val().length <= 120"
+        },
+        "vNF": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "em": {
+          ".validate": "newData.val() === now"
+        },
+        "por": {
+          ".validate": "newData.val() === auth.token.email"
+        },
+        "itens": {
+          ".validate": "newData.hasChildren()",
+          "$prod": {
+            ".validate": "($prod === 's10' || $prod === 's500' || $prod === 'comum' || $prod === 'vpower' || $prod === 'etanol') && newData.hasChildren(['litros','vProd'])",
+            "litros": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() < 200000"
+            },
+            "vProd": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$outro": {
+              ".validate": false
+            }
+          }
+        },
+        "$outro": {
+          ".validate": false
+        }
+      }
+    },
+    "postos_2b_precos_bb": {
+      ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('todos').val() === true || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
+      "$dia": {
+        ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+        ".validate": "$dia.length === 10 && newData.hasChildren(['em','por'])",
+        "s10": {
+          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+        },
+        "s500": {
+          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+        },
+        "comum": {
+          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+        },
+        "vpower": {
+          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+        },
+        "etanol": {
+          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+        },
+        "em": {
+          ".validate": "newData.val() === now"
+        },
+        "por": {
+          ".validate": "newData.val() === auth.token.email"
+        },
+        "$outro": {
+          ".validate": false
+        }
+      }
     }
   }
 }

@@ -10,6 +10,7 @@ import { icone } from "./icones.js";
 import { iniciarLog } from "./log.js";
 import { iniciarFechamentosAdm } from "./fechamentos-adm.js";
 import { iniciarConector } from "./conector.js";
+import { iniciarCompras, podeVerCompras } from "./compras.js";
 import { abrirHistoricoPosto } from "./historico-posto.js";
 import { carregarAfericoesGestor } from "./afericoes.js";
 import { carregarManutencaoGestor } from "./manutencao.js";
@@ -57,15 +58,17 @@ let evolucaoCarregada = false;
 function mostrarAba(aba) {
     if (aba === 'cargas' && !evolucaoCarregada) { evolucaoCarregada = true; setTimeout(carregarEvolucaoGestor, 800); }
     if (aba === 'treino') iniciarTreinoGestor();
+    if (aba === 'compras') { if (!podeVerCompras()) aba = 'painel'; else iniciarCompras(); }
     document.querySelectorAll('[data-aba-gestor]').forEach(b => b.classList.toggle('ativa', b.dataset.abaGestor === aba));
     document.querySelectorAll('#tela-gestor [data-aba]').forEach(el => el.classList.toggle('fora-aba', el.dataset.aba !== aba));
     try { localStorage.setItem('postos2b:aba-gestor', aba); } catch (e) { /* sem armazenamento */ }
 }
 function iniciarAbas() {
+    document.querySelector('[data-aba-gestor="compras"]')?.classList.toggle('oculto', !podeVerCompras());
     document.querySelectorAll('[data-aba-gestor]').forEach(b => b.onclick = () => { mostrarAba(b.dataset.abaGestor); window.scrollTo({ top: 0, behavior: 'smooth' }); });
     let aba = 'painel';
     try { aba = localStorage.getItem('postos2b:aba-gestor') || 'painel'; } catch (e) { /* */ }
-    mostrarAba(['campo', 'cargas', 'treino'].includes(aba) ? aba : 'painel');
+    mostrarAba(['campo', 'cargas', 'treino', 'compras'].includes(aba) ? aba : 'painel');
 }
 
 // ---------- Vendas do dia escolhido + últimos dias ----------
