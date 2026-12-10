@@ -91,7 +91,7 @@ export function csvComparativo(linhas) {
 // ---------- tela ----------
 let iniciado = false, cargasCache = null, compras = {}, precosBB = {}, ultimo = null;
 const ehAdmin = () => estado.perfil?.papel === 'admin';
-export const podeVerCompras = () => ehAdmin() || estado.perfil?.todos === true;
+export const podeVerCompras = () => ehAdmin();   // só o administrador vê esta aba
 
 async function carregarBase(forcar = false) {
     const [c, p, todas] = await Promise.all([

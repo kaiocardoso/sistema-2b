@@ -451,7 +451,7 @@
       ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'"
     },
     "postos_2b_compras": {
-      ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('todos').val() === true || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
+      ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
       "$chave": {
         ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
         ".validate": "$chave.length === 44 && newData.hasChildren(['posto','dataEmissao','vNF','itens','em','por'])",
@@ -497,7 +497,7 @@
       }
     },
     "postos_2b_precos_bb": {
-      ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('todos').val() === true || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
+      ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
       "$dia": {
         ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
         ".validate": "$dia.length === 10 && newData.hasChildren(['em','por'])",
