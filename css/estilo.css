@@ -1119,3 +1119,30 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 #compras-cards { margin: 14px 0; }
 .campo-bb { width: 108px; min-height: 38px; padding: 6px 10px; font-size: .9rem; text-align: right; }
 .compra-dist { display: block; font-size: .7rem; font-weight: 700; color: var(--texto-2); margin-top: 2px; }
+@media print {
+    #relatorio-impressao.cp-impressao { font-size: 9.5pt; }
+    #relatorio-impressao.cp-impressao header img { width: 56px; height: 56px; }
+    #relatorio-impressao.cp-impressao h1 { font-size: 18pt; color: #1F1A17; }
+    #relatorio-impressao.cp-impressao .periodo span { font-size: 8pt; color: #666; text-transform: uppercase; }
+    #relatorio-impressao.cp-impressao .cp-cards { display: flex; gap: 8px; margin: 4px 0 10px; }
+    #relatorio-impressao.cp-impressao .cp-cards > div { flex: 1; border: 1px solid #ddd; border-left: 5px solid #999; border-radius: 6px; padding: 7px 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #relatorio-impressao.cp-impressao .cp-cards > div.alerta { border-left-color: #C62828; background: #FDECEC !important; }
+    #relatorio-impressao.cp-impressao .cp-cards > div.bom { border-left-color: #1E8E4E; background: #EAF7EF !important; }
+    #relatorio-impressao.cp-impressao .cp-cards span { display: block; font-size: 7.5pt; text-transform: uppercase; color: #555; font-weight: 700; letter-spacing: .03em; }
+    #relatorio-impressao.cp-impressao .cp-cards > div > b { display: block; font-size: 15pt; margin: 2px 0; }
+    #relatorio-impressao.cp-impressao .cp-cards small { font-size: 8pt; color: #444; }
+    #relatorio-impressao.cp-impressao .alerta > b { color: #B00; } #relatorio-impressao.cp-impressao .bom > b { color: #11703A; }
+    #relatorio-impressao.cp-impressao h3 { font-size: 11pt; margin: 10px 0 4px; color: #EC3237; text-transform: uppercase; letter-spacing: .04em; }
+    #relatorio-impressao.cp-impressao .cp-tab thead th { background: #2A2421 !important; color: #fff !important; border-color: #2A2421; font-size: 8pt; }
+    #relatorio-impressao.cp-impressao .cp-tab td.centro, #relatorio-impressao.cp-impressao .cp-tab th.centro { text-align: center; }
+    #relatorio-impressao.cp-impressao .cp-tab tbody tr:nth-child(even) td { background: #FAF8F6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #relatorio-impressao.cp-impressao .cp-tab tr.cp-total td { background: #FFF3C4 !important; font-weight: 900; }
+    #relatorio-impressao.cp-impressao .cp-tab tr.cp-linha-acima td { background: #FDECEC !important; }
+    #relatorio-impressao.cp-impressao .cp-det td { font-size: 8.5pt; padding: 2px 5px; }
+    #relatorio-impressao.cp-impressao .cp-det th:nth-child(-n+4), #relatorio-impressao.cp-impressao .cp-det td:nth-child(-n+4) { text-align: left; }
+    #relatorio-impressao.cp-impressao .cp-det td small { display: block; font-size: 6.8pt; color: #666; }
+    #relatorio-impressao.cp-impressao .cp-acima { color: #B00; } #relatorio-impressao.cp-impressao .cp-ok { color: #11703A; }
+    #relatorio-impressao.cp-impressao .cp-tag { display: inline-block; padding: 1px 7px; border-radius: 9px; background: #FDECEC !important; color: #B00; font-weight: 800; font-size: 8pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #relatorio-impressao.cp-impressao .cp-tag.ok { background: #EAF7EF !important; color: #11703A; }
+    #relatorio-impressao.cp-impressao .cp-legenda { display: flex; gap: 16px; font-size: 8pt; font-weight: 800; margin: 6px 0 0; }
+}

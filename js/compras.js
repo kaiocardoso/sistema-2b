@@ -14,6 +14,7 @@ const reais = (v) => (v < 0 ? '−' : '') + 'R$ ' + Math.abs(v).toLocaleString('
 const reaisL = (v) => (v < 0 ? '−' : '') + 'R$ ' + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 const centavos = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' ¢/L';
 const n = (v) => Number(v) || 0;
+const pctTxt = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%';
 const nomeMes = (ym) => { const [a, m] = ym.split('-').map(Number); return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase()); };
 
 // ---------- gravação ----------
@@ -85,13 +86,17 @@ export function resumoComparativo(linhas) {
     const porProduto = PRODUTOS_COMPRA.map(p => {
         const lp = com.filter(l => l.produto === p);
         const litros = soma(lp, 'litros');
-        return litros ? { produto: p, litros, total: soma(lp, 'total'), totalBB: soma(lp, 'totalBB'), dif: soma(lp, 'dif'), difL: soma(lp, 'dif') / litros, acima: lp.filter(l => l.acima).length } : null;
+        return litros ? { produto: p, litros, total: soma(lp, 'total'), totalBB: soma(lp, 'totalBB'), dif: soma(lp, 'dif'), difL: soma(lp, 'dif') / litros, pct: soma(lp, 'totalBB') ? soma(lp, 'dif') / soma(lp, 'totalBB') : 0, acima: lp.filter(l => l.acima).length, n: lp.length } : null;
     }).filter(Boolean);
+    const porPosto = [...new Set(com.map(l => l.posto))].sort().map(po => {
+        const lp = com.filter(l => l.posto === po), litros = soma(lp, 'litros'), bb = soma(lp, 'totalBB');
+        return { posto: po, litros, total: soma(lp, 'total'), totalBB: bb, dif: soma(lp, 'dif'), difL: soma(lp, 'dif') / litros, pct: bb ? soma(lp, 'dif') / bb : 0, acima: lp.filter(l => l.acima).length, n: lp.length };
+    });
     const litros = soma(com, 'litros');
     return {
         compras: linhas.length, comparadas: com.length, semBB: linhas.filter(l => !l.semPreco && !l.bb).length, semPreco: linhas.filter(l => l.semPreco).length,
         litros, total: soma(com, 'total'), totalBB: soma(com, 'totalBB'), dif: soma(com, 'dif'), difL: litros ? soma(com, 'dif') / litros : 0,
-        acima: com.filter(l => l.acima).length, porProduto
+        acima: com.filter(l => l.acima).length, porProduto, porPosto, pct: soma(com, 'totalBB') ? soma(com, 'dif') / soma(com, 'totalBB') : 0
     };
 }
 
@@ -160,6 +165,7 @@ export function iniciarCompras() {
         $('compras-atualizar').onclick = (e) => comEspera(e.currentTarget, async () => { await carregarBase(true); desenhar(); desenharPrecos(); });
         $('compras-csv').onclick = baixarCsv;
         $('compras-copiar').onclick = copiarResumo;
+        $('compras-pdf').onclick = imprimirRelatorio;
         $('bb-data').value = hojeISO(); $('bb-data').max = hojeISO();
         $('bb-data').onchange = preencherFormPrecos;
         $('form-bb').onsubmit = salvarPrecosDia;
@@ -251,8 +257,8 @@ function desenhar() {
         : `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca. Para digitar na linha, escolha a distribuidora em "Comparar com"; ou lance o dia em "Preço da bandeira branca".`);
     if (res.semPreco) avisos.push(`${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} de notas com mais de um produto, lançadas antes de 10/12, sem o preço de cada um. O sistema só passou a guardar o preço por produto agora: importe de novo o XML dessas notas (em Cargas ou aqui embaixo). A carga não é lançada de novo, só o preço é guardado.`);
     $('compras-avisos').innerHTML = avisos.map(a => `<p class="dica dica-alerta">${esc(a)}</p>`).join('');
-    $('compras-produtos').innerHTML = res.porProduto.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Produto</th><th>Litros</th><th>Pago</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th></tr></thead><tbody>
-        ${res.porProduto.map(x => `<tr><td>${rotulosProdutos[x.produto]}</td><td>${num(x.litros)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${x.difL > LIMITE_DIF_LITRO ? 'compra-acima' : 'compra-ok'}">${reais(x.dif)}</td><td class="${x.difL > LIMITE_DIF_LITRO ? 'compra-acima' : 'compra-ok'}">${centavos(x.difL)}</td></tr>`).join('')}
+    $('compras-produtos').innerHTML = res.porProduto.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Produto</th><th>Litros</th><th>Pago</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th><th>%</th></tr></thead><tbody>
+        ${res.porProduto.map(x => { const c = x.difL > LIMITE_DIF_LITRO ? 'compra-acima' : 'compra-ok'; return `<tr><td>${rotulosProdutos[x.produto]}</td><td>${num(x.litros)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${c}">${reais(x.dif)}</td><td class="${c}">${centavos(x.difL)}</td><td class="${c}">${pctTxt(x.pct)}</td></tr>`; }).join('')}
         </tbody></table></div>` : '';
     $('compras-tabela').innerHTML = linhas.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Dia · posto</th><th>Produto</th><th>Litros</th><th>Shell R$/L</th><th>Total Shell</th><th>B. branca R$/L</th><th>Total B. branca</th><th>Diferença</th></tr></thead><tbody>
         ${linhas.map(l => `<tr class="${l.acima ? 'compra-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)} · ${esc(l.posto.replace(/^POSTO /, ''))}<small>${l.numero ? 'NF ' + esc(l.numero) : ''}</small></td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td>
@@ -298,6 +304,45 @@ function baixarCsv() {
     a.download = `compras-x-bandeira-branca-${ultimo.mes}${ultimo.posto ? '-' + ultimo.posto.toLowerCase().replace(/\s+/g, '-') : ''}.csv`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// ---------- relatório em PDF (impressão) ----------
+function imprimirRelatorio() {
+    if (!ultimo?.res.comparadas) { aviso('Ainda não há compras com o preço da bandeira branca neste mês.', 'erro'); return; }
+    const { linhas, res, mes, posto, comparar } = ultimo;
+    const com = linhas.filter(l => l.bb);
+    const classe = (difL) => difL > LIMITE_DIF_LITRO ? 'cp-acima' : 'cp-ok';
+    const contra = comparar === 'menor' ? 'menor preço do dia entre as distribuidoras' : nomeDist(comparar);
+    const linhaTot = (rot, x) => `<tr><td>${rot}</td><td>${num(x.litros)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${classe(x.difL)}">${reais(x.dif)}</td><td class="${classe(x.difL)}"><b>${centavos(x.difL)}</b></td><td class="${classe(x.difL)}">${pctTxt(x.pct)}</td><td class="centro">${x.acima ? `<span class="cp-tag">${x.acima} de ${x.n}</span>` : `<span class="cp-tag ok">0 de ${x.n}</span>`}</td></tr>`;
+    const cab = `<thead><tr><th></th><th>Litros</th><th>Pago (Shell)</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th><th>%</th><th class="centro">Acima de 7 ¢</th></tr></thead>`;
+    const totalLinha = `<tr class="cp-total"><td>Total</td><td>${num(res.litros)}</td><td>${reais(res.total)}</td><td>${reais(res.totalBB)}</td><td class="${classe(res.difL)}">${reais(res.dif)}</td><td class="${classe(res.difL)}"><b>${centavos(res.difL)}</b></td><td class="${classe(res.difL)}">${pctTxt(res.pct)}</td><td class="centro">${res.acima} de ${res.comparadas}</td></tr>`;
+    const area = document.createElement('div');
+    area.id = 'relatorio-impressao';
+    area.className = 'cp-impressao';
+    area.innerHTML = `<style>@page { size: A4 landscape; margin: 10mm; }</style>
+        <header><img src="img/logo-2b.png" alt=""><div><h1>Preço de compra × bandeira branca</h1><p>${posto ? esc(posto) : 'Rede 2B · todos os postos'} · ${nomeMes(mes)}</p></div>
+            <div class="periodo"><span>Comparado com</span><b>${esc(contra)}</b></div></header>
+        <div class="cp-cards">
+            <div><span>Pago na Shell</span><b>${reais(res.total)}</b><small>${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}</small></div>
+            <div><span>Se fosse bandeira branca</span><b>${reais(res.totalBB)}</b><small>mesma data e mesma quantidade</small></div>
+            <div class="${res.difL > LIMITE_DIF_LITRO ? 'alerta' : 'bom'}"><span>Diferença</span><b>${reais(res.dif)}</b><small><b>${centavos(res.difL)}</b> · ${pctTxt(res.pct)} sobre a bandeira branca</small></div>
+            <div class="${res.acima ? 'alerta' : 'bom'}"><span>Acima de 7 centavos</span><b>${res.acima} de ${res.comparadas}</b><small>${res.acima ? 'compras fora do aceitável' : 'todas dentro do aceitável'}</small></div>
+        </div>
+        <h3>Por produto</h3>
+        <table class="cp-tab">${cab}<tbody>${res.porProduto.map(x => linhaTot(rotulosProdutos[x.produto], x)).join('')}${totalLinha}</tbody></table>
+        ${!posto && res.porPosto.length > 1 ? `<h3>Por posto</h3><table class="cp-tab">${cab}<tbody>${res.porPosto.map(x => linhaTot(esc(x.posto), x)).join('')}${totalLinha}</tbody></table>` : ''}
+        <h3>Compra a compra</h3>
+        <table class="cp-tab cp-det"><thead><tr><th>Dia</th><th>Posto</th><th>NF</th><th>Produto</th><th>Litros</th><th>Shell R$/L</th><th>Bandeira branca R$/L</th><th>Diferença ¢/L</th><th>%</th><th>Diferença R$</th></tr></thead><tbody>
+            ${com.map(l => `<tr class="${l.acima ? 'cp-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${esc(l.numero)}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unit)}</td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="${classe(l.difL)}"><b>${centavos(l.difL)}</b></td><td class="${classe(l.difL)}">${pctTxt(l.bb ? (l.unit - l.bb) / l.bb : 0)}</td><td class="${classe(l.difL)}">${reais(l.dif)}</td></tr>`).join('')}
+        </tbody></table>
+        <p class="cp-legenda"><span class="cp-ok">■ até 7 centavos por litro: aceitável</span><span class="cp-acima">■ acima de 7 centavos por litro: não aceitável</span></p>
+        <p class="obs">Diferença = preço pago na Shell − preço da bandeira branca do mesmo dia, para a mesma quantidade. Positiva: a Shell saiu mais cara; negativa: saiu mais barata. Porcentagem calculada sobre o valor da bandeira branca.${res.semBB ? ` ${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem preço da bandeira branca do dia ficaram fora da conta.` : ''}${res.semPreco ? ` ${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} sem o preço separado na nota ficaram fora.` : ''}</p>
+        <footer>Gerado em ${new Date().toLocaleString('pt-BR')} · Sistema Postos 2B</footer>`;
+    document.getElementById('relatorio-impressao')?.remove();
+    document.body.appendChild(area);
+    const img = area.querySelector('img');
+    const ir = () => { window.print(); setTimeout(() => area.remove(), 1000); };
+    if (img.complete) setTimeout(ir, 100); else { img.onload = ir; img.onerror = ir; }
 }
 
 async function copiarResumo() {
