@@ -1117,3 +1117,4 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .legenda-compras { display: flex; gap: 16px; flex-wrap: wrap; font-size: .78rem; font-weight: 800; margin: 8px 0 0; }
 #compras-cards:empty, #compras-produtos:empty { display: none; }
 #compras-cards { margin: 14px 0; }
+.campo-bb { width: 108px; min-height: 38px; padding: 6px 10px; font-size: .9rem; text-align: right; }

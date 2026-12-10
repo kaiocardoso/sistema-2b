@@ -308,9 +308,13 @@ async function conferirGravada(r) {
         const ja = await cargaGravada(r.posto, r.chave);
         r.duplicada = ja && ja.status !== 'cancelada' ? ja.status : false;
         r.cancelada = !!(ja && ja.status === 'cancelada');
+        // nota já lançada: aproveita o XML para guardar o preço de cada produto (comparativo de compra)
+        if (r.duplicada && r.chave && r.precos && !r.precosGravados) {
+            r.precosGravados = await salvarPrecosNota({ ...r, valor: r.valor }).catch(e => { console.warn('preço da nota não gravado', e); return false; });
+        }
     } catch (e) { /* confere de novo ao lançar */ }
 }
-const textoDuplicada = (r) => `Esta nota já está no sistema em ${r.posto}${typeof r.duplicada === 'string' ? ` como "${(STATUS[r.duplicada] || r.duplicada).toLowerCase()}"` : ''}. Procure pelo número dela na aba Cargas e estoque.`;
+const textoDuplicada = (r) => `Esta nota já está no sistema em ${r.posto}${typeof r.duplicada === 'string' ? ` como "${(STATUS[r.duplicada] || r.duplicada).toLowerCase()}"` : ''}. Procure pelo número dela na aba Cargas e estoque.${r.precosGravados ? ' O preço de cada produto foi guardado para o comparativo de compra.' : ''}`;
 
 async function importarArquivos(files) {
     let lidos = 0;

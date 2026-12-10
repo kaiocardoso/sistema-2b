@@ -124,6 +124,8 @@ export function iniciarCompras() {
         $('form-bb').classList.toggle('oculto', !ehAdmin());
         $('compras-importar-bloco').classList.toggle('oculto', !ehAdmin());
         $('compras-xml').onchange = importarXmls;
+        $('compras-tabela').addEventListener('change', (e) => { if (e.target.matches('[data-bb-linha]')) salvarBBLinha(e.target); });
+        $('compras-tabela').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-bb-linha]')) { e.preventDefault(); e.target.blur(); } });
         $('bb-lista').onclick = (e) => { const b = e.target.closest('[data-bb-dia]'); if (b) { $('bb-data').value = b.dataset.bbDia; preencherFormPrecos(); $('form-bb').scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
     }
     $('compras-tabela').innerHTML = '<p class="dica">Carregando…</p>';
@@ -184,19 +186,42 @@ function desenhar() {
         + card('Acima de 7 centavos', String(res.acima), res.acima ? 'compras fora do aceitável' : 'todas dentro do aceitável', res.acima > 0)
         : '';
     const avisos = [];
-    if (res.semBB) avisos.push(`${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca do dia: lance o preço do dia para entrar na conta.`);
-    if (res.semPreco) avisos.push(`${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} de notas com mais de um produto sem o preço de cada um: ${ehAdmin() ? 'importe o XML dessas notas aqui embaixo.' : 'o administrador precisa importar o XML.'}`);
+    if (res.semBB) avisos.push(`${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca: digite o preço na coluna "B. branca R$/L" da linha (vale para o produto naquele dia).`);
+    if (res.semPreco) avisos.push(`${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} de notas com mais de um produto, lançadas antes de 10/12, sem o preço de cada um. O sistema só passou a guardar o preço por produto agora: importe de novo o XML dessas notas (em Cargas ou aqui embaixo). A carga não é lançada de novo, só o preço é guardado.`);
     $('compras-avisos').innerHTML = avisos.map(a => `<p class="dica dica-alerta">${esc(a)}</p>`).join('');
     $('compras-produtos').innerHTML = res.porProduto.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Produto</th><th>Litros</th><th>Pago</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th></tr></thead><tbody>
         ${res.porProduto.map(x => `<tr><td>${rotulosProdutos[x.produto]}</td><td>${num(x.litros)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${x.difL > LIMITE_DIF_LITRO ? 'compra-acima' : 'compra-ok'}">${reais(x.dif)}</td><td class="${x.difL > LIMITE_DIF_LITRO ? 'compra-acima' : 'compra-ok'}">${centavos(x.difL)}</td></tr>`).join('')}
         </tbody></table></div>` : '';
     $('compras-tabela').innerHTML = linhas.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Dia · posto</th><th>Produto</th><th>Litros</th><th>Shell R$/L</th><th>Total Shell</th><th>B. branca R$/L</th><th>Total B. branca</th><th>Diferença</th></tr></thead><tbody>
         ${linhas.map(l => `<tr class="${l.acima ? 'compra-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)} · ${esc(l.posto.replace(/^POSTO /, ''))}<small>${l.numero ? 'NF ' + esc(l.numero) : ''}</small></td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td>
-            ${l.semPreco ? `<td colspan="5" class="compra-falta">nota com vários produtos: falta o XML</td>`
-            : `<td>${reaisL(l.unit)}</td><td>${reais(l.total)}</td>${l.bb ? `<td>${reaisL(l.bb)}</td><td>${reais(l.totalBB)}</td><td class="${l.acima ? 'compra-acima' : 'compra-ok'}">${reais(l.dif)}<small>${centavos(l.difL)}</small></td>` : `<td colspan="3" class="compra-falta">sem preço da bandeira branca de ${dataBR(l.dia).slice(0, 5)}</td>`}`}</tr>`).join('')}
+            ${l.semPreco ? `<td colspan="5" class="compra-falta">importe o XML de novo para separar o preço de cada produto</td>`
+            : `<td>${reaisL(l.unit)}</td><td>${reais(l.total)}</td><td>${campoBB(l)}</td>${l.bb ? `<td>${reais(l.totalBB)}</td><td class="${l.acima ? 'compra-acima' : 'compra-ok'}">${reais(l.dif)}<small>${centavos(l.difL)}</small></td>` : `<td colspan="2" class="compra-falta">digite o preço da bandeira branca</td>`}`}</tr>`).join('')}
         </tbody></table></div>
         <p class="legenda-compras"><span class="compra-ok">■ até 7 centavos por litro: aceitável</span> <span class="compra-acima">■ acima de 7 centavos: não aceitável</span></p>`
         : `<p class="dica">Nenhuma compra lançada em ${nomeMes(mes)}${posto ? ' para ' + esc(posto) : ''}.</p>`;
+}
+
+// Campo do preço da bandeira branca na própria linha (vale para o produto naquele dia)
+const campoBB = (l) => ehAdmin()
+    ? `<input type="text" inputmode="decimal" class="campo campo-bb" data-bb-linha="${l.dia}|${l.produto}" value="${l.bb ? String(l.bb).replace('.', ',') : ''}" placeholder="R$/L" aria-label="Preço bandeira branca de ${rotulosProdutos[l.produto]} em ${dataBR(l.dia)}">`
+    : (l.bb ? reaisL(l.bb) : '–');
+
+async function salvarBBLinha(inp) {
+    const [dia, p] = inp.dataset.bbLinha.split('|');
+    const t = inp.value.trim().replace(',', '.');
+    const atual = n(precosBB[dia]?.[p]) || null;
+    if (!t) { inp.value = atual ? String(atual).replace('.', ',') : ''; return; }
+    const x = Math.round(Number(t) * 10000) / 10000;
+    if (!(x > 1 && x < 20)) { aviso(`Preço parece errado: use R$ por litro, ex.: 5,89.`, 'erro'); inp.focus(); return; }
+    if (x === atual) return;
+    inp.disabled = true;
+    try {
+        await update(ref(db, `${CAMINHO.precosBB}/${dia}`), { [p]: x, em: serverTimestamp(), por: auth.currentUser.email });
+        precosBB[dia] = { ...(precosBB[dia] || {}), [p]: x };
+        registrarLog('compras', `Preço da bandeira branca de ${rotulosProdutos[p]} em ${dataBR(dia)}: ${reaisL(x)}`);
+        aviso(`Bandeira branca de ${rotulosProdutos[p]} em ${dataBR(dia).slice(0, 5)}: ${reaisL(x)}`);
+        const y = window.scrollY; desenhar(); desenharPrecos(); window.scrollTo(0, y);
+    } catch (err) { console.error(err); aviso('Não foi salvo: ' + (err.code || err.message), 'erro'); inp.disabled = false; }
 }
 
 function baixarCsv() {
