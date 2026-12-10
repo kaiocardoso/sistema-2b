@@ -714,6 +714,7 @@
                         <div><label class="rotulo" for="compras-mes">Mês</label><select class="campo" id="compras-mes"></select></div>
                         <div><label class="rotulo" for="compras-posto">Posto</label><select class="campo" id="compras-posto"></select></div>
                     </div>
+                    <div><label class="rotulo" for="compras-comparar">Comparar com</label><select class="campo" id="compras-comparar"><option value="menor">Menor preço do dia (entre as distribuidoras)</option></select></div>
                     <div class="resumo-campo" id="compras-cards"></div>
                     <div id="compras-avisos"></div>
                     <div id="compras-produtos"></div>
@@ -740,7 +741,11 @@
                 </button>
                 <div class="secao-corpo"><div class="secao-interno">
                     <form id="form-bb" class="oculto">
-                        <div><label class="rotulo" for="bb-data">Dia</label><input type="date" class="campo" id="bb-data"></div>
+                        <div class="grade-2">
+                            <div><label class="rotulo" for="bb-data">Dia</label><input type="date" class="campo" id="bb-data"></div>
+                            <div><label class="rotulo" for="bb-dist">Distribuidora</label><select class="campo" id="bb-dist"><option value="__nova">+ Nova distribuidora…</option></select></div>
+                        </div>
+                        <div id="bb-nova" class="oculto"><label class="rotulo" for="bb-nova-nome">Nome da nova distribuidora</label><input type="text" class="campo" id="bb-nova-nome" maxlength="60" placeholder="ex.: LARCO, ROYAL FIC, FEDERAL"></div>
                         <div class="grade-2">
                             <div><label class="rotulo" for="bb-s10">Diesel S-10 (R$/L)</label><input type="text" inputmode="decimal" class="campo" id="bb-s10" placeholder="ex.: 5,8900"></div>
                             <div><label class="rotulo" for="bb-s500">Diesel S-500 (R$/L)</label><input type="text" inputmode="decimal" class="campo" id="bb-s500" placeholder="ex.: 5,8900"></div>

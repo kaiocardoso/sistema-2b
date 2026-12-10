@@ -499,22 +499,46 @@
     "postos_2b_precos_bb": {
       ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
       "$dia": {
+        "$dist": {
+          ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+          ".validate": "$dia.length === 10 && $dist.length <= 30 && newData.hasChildren(['em','por'])",
+          "s10": {
+            ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+          },
+          "s500": {
+            ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+          },
+          "comum": {
+            ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+          },
+          "vpower": {
+            ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+          },
+          "etanol": {
+            ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+          },
+          "em": {
+            ".validate": "newData.val() === now"
+          },
+          "por": {
+            ".validate": "newData.val() === auth.token.email"
+          },
+          "$outro": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "postos_2b_distribuidoras": {
+      ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
+      "$id": {
         ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
-        ".validate": "$dia.length === 10 && newData.hasChildren(['em','por'])",
-        "s10": {
-          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+        ".validate": "$id.length <= 30 && newData.hasChildren(['nome','em','por'])",
+        "nome": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
         },
-        "s500": {
-          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
-        },
-        "comum": {
-          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
-        },
-        "vpower": {
-          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
-        },
-        "etanol": {
-          ".validate": "newData.isNumber() && newData.val() > 1 && newData.val() < 20"
+        "ativa": {
+          ".validate": "newData.isBoolean()"
         },
         "em": {
           ".validate": "newData.val() === now"

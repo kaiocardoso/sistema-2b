@@ -24,7 +24,7 @@ export const CAMINHO = {
     afericoes: 'postos_2b_afericoes',
     manutencao: 'postos_2b_manutencao', cargas: 'postos_2b_cargas', descargas: 'postos_2b_descargas',
     treino: 'postos_2b_treino',
-    compras: 'postos_2b_compras', precosBB: 'postos_2b_precos_bb'
+    compras: 'postos_2b_compras', precosBB: 'postos_2b_precos_bb', distribuidoras: 'postos_2b_distribuidoras'
 };
 
 // Cria o login de outra pessoa (frentista) sem desconectar quem está usando o sistema:

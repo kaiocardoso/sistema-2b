@@ -30,9 +30,31 @@ export async function salvarPrecosNota(d) {
     return true;
 }
 
+// ---------- preços da bandeira branca ----------
+// Banco: precos_bb/{dia}/{distribuidora}/{produto}. Lançamentos antigos (sem distribuidora) ficam como SEM_DIST.
+export const SEM_DIST = '_sem';
+export function precosDoDia(precosBB, dia) {
+    const d = precosBB?.[dia]; if (!d) return {};
+    const r = {}, velho = {};
+    Object.entries(d).forEach(([k, v]) => {
+        if (v && typeof v === 'object') { const x = {}; PRODUTOS_COMPRA.forEach(p => { if (n(v[p]) > 0) x[p] = n(v[p]); }); if (Object.keys(x).length) r[k] = x; }
+        else if (PRODUTOS_COMPRA.includes(k) && n(v) > 0) velho[k] = n(v);
+    });
+    if (Object.keys(velho).length) r[SEM_DIST] = { ...velho, ...(r[SEM_DIST] || {}) };
+    return r;
+}
+// Preço usado na comparação: o da distribuidora escolhida ou o menor do dia
+export function precoBB(precosBB, dia, produto, comparar = 'menor') {
+    const dd = precosDoDia(precosBB, dia);
+    if (comparar !== 'menor') return dd[comparar]?.[produto] ? { preco: dd[comparar][produto], dist: comparar } : null;
+    let m = null;
+    Object.entries(dd).forEach(([dist, x]) => { if (x[produto] && (!m || x[produto] < m.preco)) m = { preco: x[produto], dist }; });
+    return m;
+}
+
 // ---------- cálculo ----------
 // Linhas do comparativo: uma por produto de cada nota do mês
-export function montarComparativo(cargas, compras, precosBB, mes, posto = '') {
+export function montarComparativo(cargas, compras, precosBB, mes, posto = '', comparar = 'menor') {
     const linhas = [];
     cargas.forEach(c => {
         if (c.status === 'cancelada' || !c.dataEmissao?.startsWith(mes) || (posto && c.posto !== posto)) return;
@@ -47,8 +69,9 @@ export function montarComparativo(cargas, compras, precosBB, mes, posto = '') {
             else if (prods.length === 1 && n(c.valor) > 0) total = n(c.valor);
             if (total === null) { linhas.push({ ...base, semPreco: true }); return; }
             const unit = total / base.litros;
-            const bb = n(precosBB[c.dataEmissao]?.[p]) || null;
-            const linha = { ...base, total, unit, bb };
+            const pb = precoBB(precosBB, c.dataEmissao, p, comparar);
+            const bb = pb ? pb.preco : null;
+            const linha = { ...base, total, unit, bb, dist: pb?.dist || null };
             if (bb) { linha.totalBB = bb * base.litros; linha.dif = total - linha.totalBB; linha.difL = unit - bb; linha.acima = linha.difL > LIMITE_DIF_LITRO + 1e-9; }
             linhas.push(linha);
         });
@@ -72,8 +95,8 @@ export function resumoComparativo(linhas) {
     };
 }
 
-export function textoComparativo(linhas, res, mes, posto = '') {
-    const L = [`💲 *PREÇO DE COMPRA × BANDEIRA BRANCA*`, `📅 ${nomeMes(mes)}${posto ? ' · ' + posto : ' · Rede 2B'}`, `Limite aceitável: até ${(LIMITE_DIF_LITRO * 100).toLocaleString('pt-BR')} centavos por litro`, ''];
+export function textoComparativo(linhas, res, mes, posto = '', comparadoCom = 'menor preço do dia entre as distribuidoras') {
+    const L = [`💲 *PREÇO DE COMPRA × BANDEIRA BRANCA*`, `📅 ${nomeMes(mes)}${posto ? ' · ' + posto : ' · Rede 2B'}`, `Comparado com: ${comparadoCom}`, `Limite aceitável: até ${(LIMITE_DIF_LITRO * 100).toLocaleString('pt-BR')} centavos por litro`, ''];
     res.porProduto.forEach(x => L.push(`⛽ *${rotulosProdutos[x.produto]}*: ${num(x.litros)} L · pago ${reais(x.total)} · bandeira branca ${reais(x.totalBB)} · *diferença ${reais(x.dif)}* (${centavos(x.difL)})${x.acima ? ` 🔴 ${x.acima} compra${x.acima > 1 ? 's' : ''} acima do limite` : ' 🟢'}`));
     L.push('', `*Total*: pago ${reais(res.total)} · bandeira branca ${reais(res.totalBB)} · *diferença ${reais(res.dif)}* (${centavos(res.difL)})`);
     if (res.semBB) L.push(`⚠️ ${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem preço da bandeira branca do dia (fora da conta)`);
@@ -81,25 +104,43 @@ export function textoComparativo(linhas, res, mes, posto = '') {
 }
 
 const csvNum = (v, d = 2) => v === null || v === undefined || Number.isNaN(v) ? '' : Number(v).toFixed(d).replace('.', ',');
-export function csvComparativo(linhas) {
-    const cab = ['Data', 'Posto', 'NF', 'Fornecedor', 'Produto', 'Litros', 'Preço Shell R$/L', 'Total Shell R$', 'Preço bandeira branca R$/L', 'Total bandeira branca R$', 'Diferença R$', 'Diferença R$/L', 'Situação'];
-    const lin = linhas.map(l => [dataBR(l.dia), l.posto, l.numero, l.fornecedor, rotulosProdutos[l.produto], l.litros, csvNum(l.unit, 4), csvNum(l.total), csvNum(l.bb, 4), csvNum(l.totalBB), csvNum(l.dif), csvNum(l.difL, 4),
+export function csvComparativo(linhas, nomeDist = (id) => id || '') {
+    const cab = ['Data', 'Posto', 'NF', 'Fornecedor', 'Produto', 'Litros', 'Preço Shell R$/L', 'Total Shell R$', 'Distribuidora bandeira branca', 'Preço bandeira branca R$/L', 'Total bandeira branca R$', 'Diferença R$', 'Diferença R$/L', 'Situação'];
+    const lin = linhas.map(l => [dataBR(l.dia), l.posto, l.numero, l.fornecedor, rotulosProdutos[l.produto], l.litros, csvNum(l.unit, 4), csvNum(l.total), l.dist ? nomeDist(l.dist) : '', csvNum(l.bb, 4), csvNum(l.totalBB), csvNum(l.dif), csvNum(l.difL, 4),
         l.semPreco ? 'Sem preço (reimportar XML)' : !l.bb ? 'Sem preço bandeira branca do dia' : l.acima ? 'Acima de 7 centavos' : 'Aceitável']);
     return [cab, ...lin].map(r => r.map(c => { const s = String(c ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\r\n');
 }
 
 // ---------- tela ----------
-let iniciado = false, cargasCache = null, compras = {}, precosBB = {}, ultimo = null;
+let iniciado = false, cargasCache = null, compras = {}, precosBB = {}, distribuidoras = {}, ultimo = null;
+const nomeDist = (id) => id === SEM_DIST ? 'Sem distribuidora' : (distribuidoras[id]?.nome || 'Distribuidora removida');
+const listaDist = () => Object.entries(distribuidoras).filter(([, d]) => d && d.ativa !== false).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+const comparando = () => $('compras-comparar')?.value || 'menor';
+// distribuidora em que o preço digitado na linha é gravado
+const distDaLinha = () => { const c = comparando(); if (c !== 'menor') return c; const l = listaDist(); return l.length === 1 ? l[0][0] : null; };
 const ehAdmin = () => estado.perfil?.papel === 'admin';
 export const podeVerCompras = () => ehAdmin();   // só o administrador vê esta aba
 
 async function carregarBase(forcar = false) {
-    const [c, p, todas] = await Promise.all([
+    const [c, p, ds, todas] = await Promise.all([
         get(ref(db, CAMINHO.compras)).then(s => s.val() || {}),
         get(ref(db, CAMINHO.precosBB)).then(s => s.val() || {}),
+        get(ref(db, CAMINHO.distribuidoras)).then(s => s.val() || {}),
         cargasCache && !forcar ? cargasCache : Promise.all(Object.keys(configPostos).map(p => buscarCargas(p, 400).catch(() => []))).then(l => l.flat())
     ]);
-    compras = c; precosBB = p; cargasCache = todas;
+    compras = c; precosBB = p; distribuidoras = ds; cargasCache = todas;
+    opcoesDistribuidoras();
+}
+
+function opcoesDistribuidoras() {
+    const l = listaDist();
+    const sel = $('compras-comparar'), atual = sel.value || 'menor';
+    sel.innerHTML = `<option value="menor">Menor preço do dia (entre as distribuidoras)</option>` + l.map(([id, d]) => `<option value="${id}">${esc(d.nome)}</option>`).join('');
+    sel.value = [...sel.options].some(o => o.value === atual) ? atual : 'menor';
+    const fd = $('bb-dist'), atualF = fd.value;
+    fd.innerHTML = l.map(([id, d]) => `<option value="${id}">${esc(d.nome)}</option>`).join('') + `<option value="__nova">+ Nova distribuidora…</option>`;
+    if ([...fd.options].some(o => o.value === atualF && atualF !== '__nova')) fd.value = atualF; else fd.value = l.length ? l[0][0] : '__nova';
+    $('bb-nova').classList.toggle('oculto', fd.value !== '__nova');
 }
 
 function mesesOpcoes() {
@@ -114,7 +155,8 @@ export function iniciarCompras() {
         iniciado = true;
         $('compras-mes').innerHTML = mesesOpcoes().map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
         $('compras-posto').innerHTML = `<option value="">Todos os postos</option>` + Object.keys(configPostos).map(p => `<option>${esc(p)}</option>`).join('');
-        $('compras-mes').onchange = $('compras-posto').onchange = desenhar;
+        $('compras-mes').onchange = $('compras-posto').onchange = $('compras-comparar').onchange = desenhar;
+        $('bb-dist').onchange = () => { $('bb-nova').classList.toggle('oculto', $('bb-dist').value !== '__nova'); if ($('bb-dist').value === '__nova') $('bb-nova-nome').focus(); preencherFormPrecos(); };
         $('compras-atualizar').onclick = (e) => comEspera(e.currentTarget, async () => { await carregarBase(true); desenhar(); desenharPrecos(); });
         $('compras-csv').onclick = baixarCsv;
         $('compras-copiar').onclick = copiarResumo;
@@ -126,24 +168,27 @@ export function iniciarCompras() {
         $('compras-xml').onchange = importarXmls;
         $('compras-tabela').addEventListener('change', (e) => { if (e.target.matches('[data-bb-linha]')) salvarBBLinha(e.target); });
         $('compras-tabela').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-bb-linha]')) { e.preventDefault(); e.target.blur(); } });
-        $('bb-lista').onclick = (e) => { const b = e.target.closest('[data-bb-dia]'); if (b) { $('bb-data').value = b.dataset.bbDia; preencherFormPrecos(); $('form-bb').scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
+        $('bb-lista').onclick = (e) => { const b = e.target.closest('[data-bb-dia]'); if (b) { $('bb-data').value = b.dataset.bbDia; if (b.dataset.bbDist && b.dataset.bbDist !== SEM_DIST) $('bb-dist').value = b.dataset.bbDist; $('bb-nova').classList.add('oculto'); preencherFormPrecos(); $('form-bb').scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
     }
     $('compras-tabela').innerHTML = '<p class="dica">Carregando…</p>';
     carregarBase().then(() => { desenhar(); desenharPrecos(); }).catch(e => { console.error(e); $('compras-tabela').innerHTML = `<p class="dica dica-alerta">Não foi possível carregar: ${esc(e.code || e.message)}</p>`; });
 }
 
 function preencherFormPrecos() {
-    const d = precosBB[$('bb-data').value] || {};
-    PRODUTOS_COMPRA.forEach(p => { $(`bb-${p}`).value = d[p] ? String(d[p]) : ''; });
+    const d = precosDoDia(precosBB, $('bb-data').value)[$('bb-dist').value] || {};
+    PRODUTOS_COMPRA.forEach(p => { $(`bb-${p}`).value = d[p] ? String(d[p]).replace('.', ',') : ''; });
 }
 
 function desenharPrecos() {
     preencherFormPrecos();
     const dias = Object.keys(precosBB).sort().reverse().slice(0, 15);
-    $('bb-resumo').textContent = precosBB[hojeISO()] ? 'Preço de hoje lançado' : 'Falta o preço de hoje';
-    $('bb-resumo').className = `chip secao-resumo ${precosBB[hojeISO()] ? 'chip-verde' : 'chip-amarelo'}`;
-    $('bb-lista').innerHTML = dias.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Dia</th>${PRODUTOS_COMPRA.map(p => `<th>${rotulosProdutos[p]}</th>`).join('')}<th></th></tr></thead><tbody>
-        ${dias.map(d => `<tr><td>${dataBR(d)}</td>${PRODUTOS_COMPRA.map(p => `<td>${precosBB[d][p] ? reaisL(n(precosBB[d][p])) : '–'}</td>`).join('')}<td>${ehAdmin() ? `<button type="button" class="botao botao-texto" data-bb-dia="${d}">Editar</button>` : ''}</td></tr>`).join('')}
+    const hoje = Object.keys(precosDoDia(precosBB, hojeISO())).length;
+    $('bb-resumo').textContent = hoje ? `Hoje: ${hoje} distribuidora${hoje > 1 ? 's' : ''}` : 'Falta o preço de hoje';
+    $('bb-resumo').className = `chip secao-resumo ${hoje ? 'chip-verde' : 'chip-amarelo'}`;
+    const linhas = [];
+    dias.forEach(d => Object.entries(precosDoDia(precosBB, d)).sort((a, b) => nomeDist(a[0]).localeCompare(nomeDist(b[0]))).forEach(([dist, x]) => linhas.push({ d, dist, x })));
+    $('bb-lista').innerHTML = linhas.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Dia · distribuidora</th>${PRODUTOS_COMPRA.map(p => `<th>${rotulosProdutos[p]}</th>`).join('')}<th></th></tr></thead><tbody>
+        ${linhas.map(({ d, dist, x }) => `<tr><td>${dataBR(d).slice(0, 5)}<small>${esc(nomeDist(dist))}</small></td>${PRODUTOS_COMPRA.map(p => `<td>${x[p] ? reaisL(x[p]) : '–'}</td>`).join('')}<td>${ehAdmin() && dist !== SEM_DIST ? `<button type="button" class="botao botao-texto" data-bb-dia="${d}" data-bb-dist="${dist}">Editar</button>` : ''}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="dica">Nenhum preço lançado ainda.</p>';
 }
 
@@ -160,22 +205,36 @@ async function salvarPrecosDia(e) {
         v[p] = Math.round(x * 10000) / 10000;
     }
     if (!Object.keys(v).length) { aviso('Digite ao menos um preço.', 'erro'); return; }
+    let dist = $('bb-dist').value;
+    const nomeNovo = $('bb-nova-nome').value.trim().replace(/\s+/g, ' ').toUpperCase();
+    if (dist === '__nova' && !nomeNovo) { aviso('Digite o nome da distribuidora.', 'erro'); $('bb-nova-nome').focus(); return; }
+    if (dist === '__nova') { const ja = listaDist().find(([, d]) => d.nome === nomeNovo); if (ja) dist = ja[0]; }
     await comEspera(e.submitter, async () => {
         try {
-            await set(ref(db, `${CAMINHO.precosBB}/${dia}`), { ...v, em: serverTimestamp(), por: auth.currentUser.email });
-            precosBB[dia] = v;
-            registrarLog('compras', `Lançou o preço da bandeira branca de ${dataBR(dia)}: ${Object.entries(v).map(([p, x]) => `${rotulosProdutos[p]} ${reaisL(x)}`).join(', ')}`);
+            if (dist === '__nova') dist = await criarDistribuidora(nomeNovo);
+            await set(ref(db, `${CAMINHO.precosBB}/${dia}/${dist}`), { ...v, em: serverTimestamp(), por: auth.currentUser.email });
+            precosBB[dia] = { ...(precosBB[dia] || {}), [dist]: v };
+            $('bb-nova-nome').value = ''; opcoesDistribuidoras(); $('bb-dist').value = dist; $('bb-nova').classList.add('oculto');
+            registrarLog('compras', `Lançou o preço da bandeira branca de ${nomeDist(dist)} em ${dataBR(dia)}: ${Object.entries(v).map(([p, x]) => `${rotulosProdutos[p]} ${reaisL(x)}`).join(', ')}`);
             aviso('Preços salvos!');
             desenharPrecos(); desenhar();
         } catch (err) { console.error(err); aviso('Não foi salvo: ' + (err.code || err.message), 'erro'); }
     });
 }
 
+async function criarDistribuidora(nome) {
+    const id = 'd' + Date.now().toString(36);
+    await set(ref(db, `${CAMINHO.distribuidoras}/${id}`), { nome: nome.slice(0, 60), em: serverTimestamp(), por: auth.currentUser.email });
+    distribuidoras[id] = { nome: nome.slice(0, 60) };
+    registrarLog('compras', `Cadastrou a distribuidora ${nome}`);
+    return id;
+}
+
 function desenhar() {
-    const mes = $('compras-mes').value, posto = $('compras-posto').value;
-    const linhas = montarComparativo(cargasCache || [], compras, precosBB, mes, posto);
+    const mes = $('compras-mes').value, posto = $('compras-posto').value, comparar = comparando();
+    const linhas = montarComparativo(cargasCache || [], compras, precosBB, mes, posto, comparar);
     const res = resumoComparativo(linhas);
-    ultimo = { linhas, res, mes, posto };
+    ultimo = { linhas, res, mes, posto, comparar };
     $('compras-resumo').textContent = res.comparadas ? `${reais(res.dif)} (${centavos(res.difL)})` : `${linhas.length} compras`;
     $('compras-resumo').className = `chip secao-resumo ${!res.comparadas ? 'chip-cinza' : res.difL > LIMITE_DIF_LITRO ? 'chip-vermelho' : 'chip-verde'}`;
     const card = (t, v, s, alerta) => `<div class="resumo-card ${alerta ? 'alerta' : ''}"><span>${t}</span><strong>${v}</strong><small>${s}</small></div>`;
@@ -186,7 +245,10 @@ function desenhar() {
         + card('Acima de 7 centavos', String(res.acima), res.acima ? 'compras fora do aceitável' : 'todas dentro do aceitável', res.acima > 0)
         : '';
     const avisos = [];
-    if (res.semBB) avisos.push(`${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca: digite o preço na coluna "B. branca R$/L" da linha (vale para o produto naquele dia).`);
+    const dl = distDaLinha();
+    if (!listaDist().length) avisos.push('Cadastre a distribuidora de bandeira branca em "Preço da bandeira branca" (aqui embaixo) para lançar os preços.');
+    else if (res.semBB) avisos.push(dl ? `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca: digite o preço de ${nomeDist(dl)} na coluna "B. branca R$/L" da linha (vale para o produto naquele dia).`
+        : `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca. Para digitar na linha, escolha a distribuidora em "Comparar com"; ou lance o dia em "Preço da bandeira branca".`);
     if (res.semPreco) avisos.push(`${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} de notas com mais de um produto, lançadas antes de 10/12, sem o preço de cada um. O sistema só passou a guardar o preço por produto agora: importe de novo o XML dessas notas (em Cargas ou aqui embaixo). A carga não é lançada de novo, só o preço é guardado.`);
     $('compras-avisos').innerHTML = avisos.map(a => `<p class="dica dica-alerta">${esc(a)}</p>`).join('');
     $('compras-produtos').innerHTML = res.porProduto.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Produto</th><th>Litros</th><th>Pago</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th></tr></thead><tbody>
@@ -195,38 +257,42 @@ function desenhar() {
     $('compras-tabela').innerHTML = linhas.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Dia · posto</th><th>Produto</th><th>Litros</th><th>Shell R$/L</th><th>Total Shell</th><th>B. branca R$/L</th><th>Total B. branca</th><th>Diferença</th></tr></thead><tbody>
         ${linhas.map(l => `<tr class="${l.acima ? 'compra-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)} · ${esc(l.posto.replace(/^POSTO /, ''))}<small>${l.numero ? 'NF ' + esc(l.numero) : ''}</small></td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td>
             ${l.semPreco ? `<td colspan="5" class="compra-falta">importe o XML de novo para separar o preço de cada produto</td>`
-            : `<td>${reaisL(l.unit)}</td><td>${reais(l.total)}</td><td>${campoBB(l)}</td>${l.bb ? `<td>${reais(l.totalBB)}</td><td class="${l.acima ? 'compra-acima' : 'compra-ok'}">${reais(l.dif)}<small>${centavos(l.difL)}</small></td>` : `<td colspan="2" class="compra-falta">digite o preço da bandeira branca</td>`}`}</tr>`).join('')}
+            : `<td>${reaisL(l.unit)}</td><td>${reais(l.total)}</td><td>${campoBB(l, dl)}</td>${l.bb ? `<td>${reais(l.totalBB)}</td><td class="${l.acima ? 'compra-acima' : 'compra-ok'}">${reais(l.dif)}<small>${centavos(l.difL)}</small></td>` : `<td colspan="2" class="compra-falta">${dl ? 'digite o preço da bandeira branca' : 'sem preço da bandeira branca'}</td>`}`}</tr>`).join('')}
         </tbody></table></div>
         <p class="legenda-compras"><span class="compra-ok">■ até 7 centavos por litro: aceitável</span> <span class="compra-acima">■ acima de 7 centavos: não aceitável</span></p>`
         : `<p class="dica">Nenhuma compra lançada em ${nomeMes(mes)}${posto ? ' para ' + esc(posto) : ''}.</p>`;
 }
 
-// Campo do preço da bandeira branca na própria linha (vale para o produto naquele dia)
-const campoBB = (l) => ehAdmin()
-    ? `<input type="text" inputmode="decimal" class="campo campo-bb" data-bb-linha="${l.dia}|${l.produto}" value="${l.bb ? String(l.bb).replace('.', ',') : ''}" placeholder="R$/L" aria-label="Preço bandeira branca de ${rotulosProdutos[l.produto]} em ${dataBR(l.dia)}">`
-    : (l.bb ? reaisL(l.bb) : '–');
+// Campo do preço da bandeira branca na própria linha (vale para o produto naquele dia, na distribuidora escolhida)
+const campoBB = (l, dl) => {
+    const nome = l.dist ? `<small class="compra-dist">${esc(nomeDist(l.dist))}</small>` : '';
+    if (!ehAdmin() || !dl) return (l.bb ? reaisL(l.bb) : '–') + nome;
+    const atual = precosDoDia(precosBB, l.dia)[dl]?.[l.produto];
+    return `<input type="text" inputmode="decimal" class="campo campo-bb" data-bb-linha="${l.dia}|${l.produto}|${dl}" value="${atual ? String(atual).replace('.', ',') : ''}" placeholder="R$/L" aria-label="Preço de ${esc(nomeDist(dl))} para ${rotulosProdutos[l.produto]} em ${dataBR(l.dia)}">${nome}`;
+};
 
 async function salvarBBLinha(inp) {
-    const [dia, p] = inp.dataset.bbLinha.split('|');
+    const [dia, p, dist] = inp.dataset.bbLinha.split('|');
     const t = inp.value.trim().replace(',', '.');
-    const atual = n(precosBB[dia]?.[p]) || null;
+    const atual = n(precosDoDia(precosBB, dia)[dist]?.[p]) || null;
     if (!t) { inp.value = atual ? String(atual).replace('.', ',') : ''; return; }
     const x = Math.round(Number(t) * 10000) / 10000;
     if (!(x > 1 && x < 20)) { aviso(`Preço parece errado: use R$ por litro, ex.: 5,89.`, 'erro'); inp.focus(); return; }
     if (x === atual) return;
     inp.disabled = true;
     try {
-        await update(ref(db, `${CAMINHO.precosBB}/${dia}`), { [p]: x, em: serverTimestamp(), por: auth.currentUser.email });
-        precosBB[dia] = { ...(precosBB[dia] || {}), [p]: x };
-        registrarLog('compras', `Preço da bandeira branca de ${rotulosProdutos[p]} em ${dataBR(dia)}: ${reaisL(x)}`);
-        aviso(`Bandeira branca de ${rotulosProdutos[p]} em ${dataBR(dia).slice(0, 5)}: ${reaisL(x)}`);
+        await update(ref(db, `${CAMINHO.precosBB}/${dia}/${dist}`), { [p]: x, em: serverTimestamp(), por: auth.currentUser.email });
+        const dd = (precosBB[dia] && typeof precosBB[dia][dist] === 'object') ? precosBB[dia][dist] : {};
+        precosBB[dia] = { ...(precosBB[dia] || {}), [dist]: { ...dd, [p]: x } };
+        registrarLog('compras', `Preço da bandeira branca de ${rotulosProdutos[p]} (${nomeDist(dist)}) em ${dataBR(dia)}: ${reaisL(x)}`);
+        aviso(`${nomeDist(dist)} · ${rotulosProdutos[p]} em ${dataBR(dia).slice(0, 5)}: ${reaisL(x)}`);
         const y = window.scrollY; desenhar(); desenharPrecos(); window.scrollTo(0, y);
     } catch (err) { console.error(err); aviso('Não foi salvo: ' + (err.code || err.message), 'erro'); inp.disabled = false; }
 }
 
 function baixarCsv() {
     if (!ultimo?.linhas.length) { aviso('Nada para baixar neste mês.', 'erro'); return; }
-    const blob = new Blob(['﻿' + csvComparativo(ultimo.linhas)], { type: 'text/csv;charset=utf-8' });
+    const blob = new Blob(['﻿' + csvComparativo(ultimo.linhas, nomeDist)], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `compras-x-bandeira-branca-${ultimo.mes}${ultimo.posto ? '-' + ultimo.posto.toLowerCase().replace(/\s+/g, '-') : ''}.csv`;
@@ -236,7 +302,7 @@ function baixarCsv() {
 
 async function copiarResumo() {
     if (!ultimo?.res.comparadas) { aviso('Ainda não há compras com o preço da bandeira branca neste mês.', 'erro'); return; }
-    const t = textoComparativo(ultimo.linhas, ultimo.res, ultimo.mes, ultimo.posto);
+    const t = textoComparativo(ultimo.linhas, ultimo.res, ultimo.mes, ultimo.posto, ultimo.comparar === 'menor' ? 'menor preço do dia entre as distribuidoras' : nomeDist(ultimo.comparar));
     try { await navigator.clipboard.writeText(t); aviso('Resumo copiado! Cole no grupo do WhatsApp.'); }
     catch (e) { aviso('Não foi possível copiar.', 'erro'); }
 }
