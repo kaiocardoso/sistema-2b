@@ -1,7 +1,7 @@
 // Tela do caixa / pista: encerrantes e fechamento de turno
 import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade, HORA_VIRADA_DO_DIA, diaDasVendasPelaHora, turnosDo, ehManual } from "./config.js";
 import { estado, salvarPosto, escutarDados, buscarHistorico, analisarHistorico, registrarLog, buscarDescargasCaixa, ajustesDoHistorico } from "./dados.js";
-import { $, esc, num, temValor, agoraFormatado, aviso, comEspera, hojeISO, dataBR, diaDaSemana } from "./util.js";
+import { $, esc, num, temValor, agoraFormatado, aviso, comEspera, hojeISO, dataBR, diaDaSemana, confirmar } from "./util.js";
 import { icone } from "./icones.js";
 import { abrirSecao } from "./secoes.js";
 
@@ -374,6 +374,15 @@ async function salvarPlanilha(e) {
     const corrigindo = correcao;
     const responsavel = $('responsavel-fechamento').value.trim().replace(/\s+/g, ' ');
     if (!responsavel) { aviso('Digite o nome de quem está fazendo o fechamento.', 'erro'); $('responsavel-fechamento').focus(); return; }
+    // Régua obrigatória em todo combustível; ARLA (manual) só pede confirmação
+    const semRegua = produtos.filter(p => $(`${p}-reg`) && $(`${p}-reg`).value.trim() === '');
+    const combSemRegua = semRegua.filter(p => !ehManual(p));
+    if (combSemRegua.length) {
+        aviso(`Falta a régua de ${combSemRegua.map(p => rotulosProdutos[p]).join(', ')}. Meça e preencha a régua de todos os tanques antes de salvar.`, 'erro');
+        $(`${combSemRegua[0]}-reg`).focus();
+        return;
+    }
+    const arlaSemRegua = semRegua.filter(p => ehManual(p));
     const diaVendas = corrigindo ? corrigindo.dia : diaPadrao();   // calculado na hora de salvar
     prepararDiaVendas(corrigindo?.dia);
     const valores = {};
@@ -407,6 +416,8 @@ async function salvarPlanilha(e) {
     // Copia primeiro: o navegador só deixa copiar logo após o clique
     let copiou = false;
     try { await navigator.clipboard.writeText(txt); copiou = true; } catch (err) { /* sem permissão */ }
+
+    if (arlaSemRegua.length && !(await confirmar('ARLA sem régua', `${arlaSemRegua.map(p => rotulosProdutos[p]).join(' e ')} sem régua (estoque final). Salvar mesmo assim?`, 'Salvar mesmo assim'))) return;
 
     await comEspera(e.submitter, async () => {
         try {
