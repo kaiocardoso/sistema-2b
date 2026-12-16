@@ -3,7 +3,8 @@ import { ASSINATURA_CERTIFICADO } from "./config.js";
 import { estado, registrarLog } from "./dados.js";
 import { trocarMinhaSenha } from "./firebase.js";
 import {
-    buscarCursos, buscarProgresso, buscarCertificados, marcarAssistida, emitirCertificado, aulasEmOrdem, andamento, capaYoutube,
+    buscarCursos, buscarProgresso, buscarCertificados, marcarAssistida, aulasEmOrdem, andamento, capaYoutube,
+    modulosDe, andamentoModulo, emitirCertificadoModulo, nomeModulo, idModulo,
     buscarProvas, questoesEmOrdem, notaMinima, corrigirProva, registrarTentativa,
     buscarAvisos, avisoValido, buscarMeusVistos, marcarVisto, precisaTrocarSenha, registrarSenhaTrocada, SENHA_PADRAO
 } from "./treino-dados.js";
@@ -122,8 +123,9 @@ export function imprimirCertificado(cert, posto = '') {
             <p class="cert-sub">de conclusão de treinamento</p>
             <p class="cert-texto">Certificamos que</p>
             <p class="cert-nome">${esc(cert.nome)}</p>
-            <p class="cert-texto">${posto ? `colaborador(a) do ${esc(posto)}, ` : ''}concluiu o treinamento</p>
+            <p class="cert-texto">${posto ? `colaborador(a) do ${esc(posto)}, ` : ''}concluiu ${cert.modulo ? 'o módulo de treinamento' : 'o treinamento'}</p>
             <p class="cert-curso">${esc(cert.curso)}</p>
+            ${cert.modulo && cert.cursos?.length ? `<p class="cert-cursos">${Object.values(cert.cursos).map(esc).join(' · ')}</p>` : ''}
             <p class="cert-texto">${cert.horas ? `com carga horária de ${horasTxt(cert.horas)}, ` : ''}em ${dataExtenso(cert.em)}.</p>
             <div class="cert-assinatura"><span></span><b>${esc(ASSINATURA_CERTIFICADO.nome)}</b><small>${esc(ASSINATURA_CERTIFICADO.cargo)}</small></div>
             <p class="cert-codigo">Código de verificação: ${esc(cert.codigo)}</p>
@@ -205,6 +207,22 @@ async function carregarFrentista() {
     cursos = cursos.filter(c => c.ativo !== false && aulasEmOrdem(c).length);
     avisos = avisos.filter(a => avisoValido(a, estado.postoAtivo));
     desenharFrentista();
+    await conferirModulos();
+}
+
+// Emite o certificado de cada módulo que a pessoa já concluiu (todos os cursos publicados do módulo)
+async function conferirModulos(cursoAtual = null) {
+    const u = estado.perfil.usuario;
+    for (const mod of modulosDe(cursos)) {
+        const am = andamentoModulo(mod, progresso, provas);
+        if (!am.completo || certificados[mod.id]) continue;
+        try {
+            certificados[mod.id] = await emitirCertificadoModulo(u, mod, estado.perfil.nome, am.media);
+            registrarLog('treino_certificado', `Concluiu o módulo "${mod.nome}" (${mod.cursos.length} curso${mod.cursos.length > 1 ? 's' : ''}) e recebeu o certificado`);
+            aviso(`Parabéns! Você concluiu o módulo ${mod.nome}. Seu certificado está pronto.`);
+        } catch (e) { console.error(e); if (cursoAtual) aviso('Módulo concluído, mas o certificado não foi gerado: ' + e.message, 'erro'); }
+    }
+    desenharFrentista();
 }
 
 async function verAviso(a) {
@@ -248,26 +266,32 @@ function desenharFrentista() {
     const lista = cursos.map(c => ({ c, a: andamento(c, progresso, provas) }));
     const feitos = lista.filter(x => x.a.completo).length;
     $('frentista-resumo').textContent = cursos.length ? `${feitos} de ${cursos.length} concluído${cursos.length > 1 ? 's' : ''}` : '';
-    $('frentista-cursos').innerHTML = lista.length ? lista.map(({ c, a }) => {
+    const cartao = ({ c, a }) => {
         const capa = aulasEmOrdem(c)[0]?.video;
         return `<button type="button" class="curso-card ${a.completo ? 'completo' : ''}" data-curso="${esc(c.id)}">
             <span class="curso-capa" ${capa ? `style="background-image:url('${capaYoutube(capa)}')"` : ''}><span class="curso-play">${icone(a.completo ? 'check' : 'play')}</span></span>
             <span class="curso-info">
                 <strong>${esc(c.titulo)}</strong>
                 ${c.descricao ? `<small>${esc(c.descricao)}</small>` : ''}
-                <span class="curso-meta">${a.total} aula${a.total > 1 ? 's' : ''}${c.horas ? ' · ' + horasTxt(c.horas) : ''}</span>
+                <span class="curso-meta">${a.total} aula${a.total > 1 ? 's' : ''}</span>
                 <span class="curso-progresso"><span style="width:${pctTxt(a.pct)}"></span></span>
                 <span class="curso-estado">${a.completo ? `${icone('medalha')} Concluído` : a.faltaProva ? `${icone('lapis')} Falta a prova` : a.feitas ? `${a.feitas} de ${a.total} aulas · continuar` : 'Começar'}</span>
             </span>
         </button>`;
+    };
+    $('frentista-cursos').innerHTML = lista.length ? modulosDe(cursos).map(mod => {
+        const am = andamentoModulo(mod, progresso, provas);
+        return `<div class="modulo-bloco"><div class="modulo-cabeca"><span><small>Módulo</small><strong>${esc(mod.nome)}</strong></span>
+            <span class="chip ${am.completo ? 'chip-verde' : am.feitos ? 'chip-amarelo' : 'chip-cinza'}">${am.completo ? `${icone('medalha')} Certificado conquistado` : `${am.feitos} de ${am.total} curso${am.total > 1 ? 's' : ''} · certificado ao concluir todos`}</span></div>
+            <div class="modulo-cursos">${mod.cursos.map(c => cartao(lista.find(x => x.c === c))).join('')}</div></div>`;
     }).join('') : '<p class="vazio-lista">Nenhum curso disponível ainda. Quando o responsável pelos treinamentos publicar, eles aparecem aqui.</p>';
 
     const certs = Object.entries(certificados).sort((a, b) => (b[1].em || 0) - (a[1].em || 0));
     $('frentista-certificados').innerHTML = certs.length ? certs.map(([id, c]) => `<div class="cert-item">
         <span class="cert-item-icone">${icone('medalha')}</span>
-        <span><strong>${esc(c.curso)}</strong><small>Concluído em ${dataExtenso(c.em)}${c.horas ? ' · ' + horasTxt(c.horas) : ''}${c.nota !== undefined ? ` · nota ${c.nota}` : ''}</small></span>
+        <span><strong>${c.modulo ? 'Módulo ' : ''}${esc(c.curso)}</strong><small>Concluído em ${dataExtenso(c.em)}${c.horas ? ' · ' + horasTxt(c.horas) : ''}${c.nota !== undefined ? ` · nota ${c.nota}${c.modulo ? ' (média)' : ''}` : ''}</small></span>
         <button type="button" class="botao botao-secundario botao-mini" data-cert="${esc(id)}">${icone('baixar')} Baixar</button></div>`).join('')
-        : '<p class="vazio-lista">Conclua um curso para ganhar o certificado.</p>';
+        : '<p class="vazio-lista">Conclua todos os cursos de um módulo para ganhar o certificado.</p>';
 }
 
 function abrirCurso(idCurso) {
@@ -283,17 +307,20 @@ function abrirCurso(idCurso) {
     const desenhar = () => {
         const aulas = aulasEmOrdem(curso);
         const a = andamento(curso, progresso, provas);
-        const cert = certificados[curso.id];
+        const mod = modulosDe(cursos).find(m => m.nome === nomeModulo(curso));
+        const am = mod ? andamentoModulo(mod, progresso, provas) : null;
+        const cert = mod ? certificados[mod.id] : null;
+        const faltam = am ? am.total - am.feitos : 0;
         const nq = questoesEmOrdem(curso).length;
         fundo.innerHTML = `<div class="janela janela-curso" role="dialog" aria-modal="true">
-            <div class="janela-topo"><div><p class="saudacao-dia">Curso${curso.horas ? ' · ' + horasTxt(curso.horas) : ''}</p><h2>${esc(curso.titulo)}</h2></div>
+            <div class="janela-topo"><div><p class="saudacao-dia">Módulo ${esc(nomeModulo(curso))}</p><h2>${esc(curso.titulo)}</h2></div>
                 <button type="button" class="botao-fechar" data-r="fechar" aria-label="Fechar">&times;</button></div>
             ${curso.descricao ? `<p class="dica">${esc(curso.descricao)}</p>` : ''}
             <div class="curso-andamento"><span class="curso-progresso"><span style="width:${pctTxt(a.pct)}"></span></span><b>${a.feitas} de ${a.total} aulas${a.prova ? (a.aprovado ? ' · prova ✓' : ' · prova') : ''}</b></div>
             ${a.faltaProva ? `<div class="curso-prova">${icone('lapis')}<span><strong>Aulas assistidas! Agora faça a prova.</strong><small>${nq} pergunta${nq > 1 ? 's' : ''} · precisa acertar ${notaMinima(curso)}%${a.tentativas ? ` · você já tentou ${a.tentativas} vez${a.tentativas > 1 ? 'es' : ''} (melhor nota ${a.nota}%)` : ''}</small></span>
                 <button type="button" class="botao botao-primario" data-r="prova">Fazer a prova</button></div>` : ''}
             ${a.prova && !a.assistiu ? `<p class="dica">${icone('lapis')} No final tem uma prova com ${nq} pergunta${nq > 1 ? 's' : ''}. Assista com atenção.</p>` : ''}
-            ${a.completo ? `<div class="curso-parabens">${icone('medalha')}<span><strong>Parabéns! Você concluiu este curso.</strong><small>${a.prova && a.nota !== null ? `Nota na prova: ${a.nota}%. ` : ''}${cert ? 'Seu certificado está pronto.' : 'Gerando o certificado…'}</small></span>
+            ${a.completo ? `<div class="curso-parabens">${icone('medalha')}<span><strong>Parabéns! Você concluiu este curso.</strong><small>${a.prova && a.nota !== null ? `Nota na prova: ${a.nota}%. ` : ''}${cert ? `Você concluiu o módulo ${esc(mod.nome)}: o certificado está pronto.` : am?.completo ? 'Gerando o certificado do módulo…' : `Falta${faltam > 1 ? 'm' : ''} ${faltam} curso${faltam > 1 ? 's' : ''} do módulo ${esc(nomeModulo(curso))} para o certificado.`}</small></span>
                 ${cert ? `<button type="button" class="botao botao-primario" data-r="cert">${icone('baixar')} Baixar certificado</button>` : ''}</div>` : ''}
             <ol class="aulas-lista">${aulas.map((x, i) => {
                 const feita = !!progresso[curso.id]?.[x.id];
@@ -306,14 +333,15 @@ function abrirCurso(idCurso) {
     };
     const verificarCertificado = async () => {
         const a = andamento(curso, progresso, provas);
-        if (!a.completo || certificados[curso.id]) return;
-        try {
-            certificados[curso.id] = await emitirCertificado(u, curso, estado.perfil.nome, a.prova ? a.nota : null);
-            registrarLog('treino_certificado', `Concluiu o curso "${curso.titulo}" e recebeu o certificado`);
-            aviso('Parabéns! Curso concluído. Seu certificado está pronto.');
-        } catch (e) { console.error(e); aviso('Curso concluído, mas o certificado não foi gerado: ' + e.message, 'erro'); }
+        if (!a.completo) return;
+        const mod = modulosDe(cursos).find(m => m.nome === nomeModulo(curso));
+        if (mod && !andamentoModulo(mod, progresso, provas).completo) {
+            const am = andamentoModulo(mod, progresso, provas), f = am.total - am.feitos;
+            registrarLog('treino_curso_concluido', `Concluiu o curso "${curso.titulo}" (módulo ${mod.nome}: ${am.feitos} de ${am.total})`);
+            aviso(`Curso concluído! Falta${f > 1 ? 'm' : ''} ${f} curso${f > 1 ? 's' : ''} do módulo ${mod.nome} para o certificado.`);
+        }
+        await conferirModulos(curso);
         if (document.body.contains(fundo)) desenhar();
-        desenharFrentista();
     };
     const tocar = (i) => {
         const aulas = aulasEmOrdem(curso);
@@ -335,7 +363,7 @@ function abrirCurso(idCurso) {
     fundo.addEventListener('click', (e) => {
         const b = e.target.closest('[data-aula]');
         if (b) tocar(aulasEmOrdem(curso).findIndex(x => x.id === b.dataset.aula));
-        if (e.target.closest('[data-r="cert"]')) imprimirCertificado(certificados[curso.id], estado.postoAtivo);
+        if (e.target.closest('[data-r="cert"]')) imprimirCertificado(certificados[idModulo(nomeModulo(curso))], estado.postoAtivo);
         if (e.target.closest('[data-r="prova"]')) abrirProva(curso, async (r) => {
             await registrarTentativa(u, curso, r);
             const p = provas[curso.id] ||= {};

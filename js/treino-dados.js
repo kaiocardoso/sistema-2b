@@ -146,6 +146,31 @@ export async function emitirCertificado(usuario, curso, nome, nota = null) {
     return s.val() || { ...cert, em: Date.now() };
 }
 
+// ---------- Módulos: o certificado sai quando a pessoa conclui todos os cursos do módulo ----------
+export const MODULO_PADRAO = 'SISTEMA 2B';
+export const nomeModulo = (c) => String(c?.modulo || MODULO_PADRAO).trim().replace(/\s+/g, ' ').toUpperCase();
+export const idModulo = (nome) => 'm_' + String(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+// cursos publicados agrupados por módulo, na ordem dos cursos
+export function modulosDe(cursos) {
+    const m = new Map();
+    cursos.forEach(c => { const n = nomeModulo(c); if (!m.has(n)) m.set(n, { nome: n, id: idModulo(n), cursos: [] }); m.get(n).cursos.push(c); });
+    return [...m.values()];
+}
+export function andamentoModulo(mod, progressoUsuario, provasUsuario) {
+    const and = mod.cursos.map(c => andamento(c, progressoUsuario, provasUsuario));
+    const feitos = and.filter(a => a.completo).length;
+    const notas = and.filter(a => a.prova && a.nota !== null).map(a => a.nota);
+    return { feitos, total: mod.cursos.length, completo: mod.cursos.length > 0 && feitos === mod.cursos.length,
+        pct: and.length ? and.reduce((s, a) => s + a.pct, 0) / and.length : 0, media: notas.length ? Math.round(notas.reduce((s, x) => s + x, 0) / notas.length) : null };
+}
+export async function emitirCertificadoModulo(usuario, mod, nome, media = null) {
+    const codigo = `2B-${usuario.slice(0, 4).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+    const cert = { em: serverTimestamp(), codigo, nome, curso: mod.nome, modulo: true, cursos: mod.cursos.map(c => c.titulo).slice(0, 30), ...(media !== null ? { nota: media } : {}) };
+    await set(ref(db, `${T}/certificados/${usuario}/${mod.id}`), cert);
+    const s = await get(ref(db, `${T}/certificados/${usuario}/${mod.id}`));
+    return s.val() || { ...cert, em: Date.now() };
+}
+
 // ---------- Prova do curso ----------
 export const questoesEmOrdem = (curso) => Object.entries(curso?.prova?.questoes || {})
     .map(([id, q]) => ({ id, ...q, alternativas: Array.isArray(q.alternativas) ? q.alternativas : Object.values(q.alternativas || {}) }))

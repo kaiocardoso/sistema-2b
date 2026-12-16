@@ -6,7 +6,8 @@ import {
     buscarFrentistas, cadastrarFrentista, redefinirSenha, editarFrentista, desligarFrentista, limparUsuario,
     buscarProgresso, buscarCertificados, buscarTodoProgresso, buscarTodosCertificados,
     questoesEmOrdem, notaMinima, FUNCOES, SENHA_PADRAO, buscarSenhasTrocadas, buscarProvas, buscarTodasProvas,
-    buscarAvisos, salvarAviso, excluirAviso, novoIdAviso, buscarTodosVistos, avisoValido
+    buscarAvisos, salvarAviso, excluirAviso, novoIdAviso, buscarTodosVistos, avisoValido,
+    MODULO_PADRAO, nomeModulo, modulosDe, andamentoModulo
 } from "./treino-dados.js";
 import { abrirAula, imprimirCertificado, pctTxt, abrirAviso } from "./treino.js";
 import { $, esc, aviso, comEspera, confirmar } from "./util.js";
@@ -257,8 +258,8 @@ function desenharCursos() {
         const nq = questoesEmOrdem(c).length;
         return `<div class="treino-curso ${c.ativo === false ? 'inativo' : ''}">
             <span class="treino-capa" ${aulas[0] ? `style="background-image:url('${capaYoutube(aulas[0].video)}')"` : ''}></span>
-            <span class="treino-curso-info"><strong>${esc(c.titulo)}</strong>
-                <small>${aulas.length} aula${aulas.length === 1 ? '' : 's'}${nq ? ` · prova com ${nq} pergunta${nq === 1 ? '' : 's'} (mín. ${notaMinima(c)}%)` : ' · sem prova'}${c.horas ? ` · ${String(c.horas).replace('.', ',')} h` : ''} · ${concl} de ${ativosEq.length} frentista${ativosEq.length === 1 ? '' : 's'} concluíram</small>
+            <span class="treino-curso-info"><small class="modulo-tag">Módulo ${esc(nomeModulo(c))}</small><strong>${esc(c.titulo)}</strong>
+                <small>${aulas.length} aula${aulas.length === 1 ? '' : 's'}${nq ? ` · prova com ${nq} pergunta${nq === 1 ? '' : 's'} (mín. ${notaMinima(c)}%)` : ' · sem prova'} · ${concl} de ${ativosEq.length} frentista${ativosEq.length === 1 ? '' : 's'} concluíram</small>
                 ${c.ativo === false ? '<span class="chip chip-cinza">Rascunho (escondido dos frentistas)</span>' : ''}</span>
             <span class="treino-curso-acoes">
                 <button type="button" class="botao botao-claro botao-mini" data-c="ver" data-id="${esc(c.id)}">${icone('play')} Ver</button>
@@ -300,13 +301,15 @@ function editarCurso(curso) {
             <div><label class="rotulo" for="cur-titulo">Nome do curso</label><input id="cur-titulo" class="campo" maxlength="100" required placeholder="Ex.: Atendimento na pista" value="${esc(curso?.titulo || '')}"></div>
             <div><label class="rotulo" for="cur-desc">Descrição (opcional)</label><input id="cur-desc" class="campo" maxlength="300" placeholder="O que o frentista vai aprender" value="${esc(curso?.descricao || '')}"></div>
             <div class="grade-2">
-                <div><label class="rotulo" for="cur-horas">Carga horária (horas, vai no certificado)</label><input id="cur-horas" type="number" min="0" max="200" step="0.5" inputmode="decimal" class="campo" placeholder="Ex.: 2" value="${esc(curso?.horas ?? '')}"></div>
+                <div><label class="rotulo" for="cur-modulo">Módulo</label><input id="cur-modulo" class="campo" maxlength="40" list="cur-modulos" placeholder="Ex.: SISTEMA 2B, ATENDIMENTO" value="${esc(curso ? nomeModulo(curso) : (cursos.length ? nomeModulo(cursos.at(-1)) : MODULO_PADRAO))}">
+                    <datalist id="cur-modulos">${[...new Set([MODULO_PADRAO, ...cursos.map(nomeModulo)])].map(m => `<option value="${esc(m)}">`).join('')}</datalist>
+                    <small class="dica">O certificado sai quando a pessoa conclui todos os cursos do módulo.</small></div>
                 <label class="caixa-marcar cur-ativo"><input type="checkbox" id="cur-ativo" ${curso?.ativo === false ? '' : 'checked'}> Publicado (os frentistas já veem)</label>
             </div>
             <h4 class="rotulo-lista">Aulas <small>cole o link do vídeo no YouTube (pode ser "não listado")</small></h4>
             <div id="cur-aulas" class="cur-aulas"></div>
             <button type="button" class="botao botao-claro" id="cur-mais">${icone('mais')} Adicionar aula</button>
-            <h4 class="rotulo-lista">Prova no final <small>perguntas de marcar; sem perguntas, o certificado sai só assistindo as aulas</small></h4>
+            <h4 class="rotulo-lista">Prova no final <small>perguntas de marcar; sem perguntas, o curso conta como concluído só assistindo as aulas</small></h4>
             <div class="grade-2"><div><label class="rotulo" for="cur-minimo">Nota mínima para passar (%)</label><input id="cur-minimo" type="number" min="10" max="100" step="5" inputmode="numeric" class="campo" value="${esc(curso?.prova?.minimo ?? 70)}"></div></div>
             <div id="cur-questoes" class="cur-questoes"></div>
             <button type="button" class="botao botao-claro" id="cur-mais-q">${icone('mais')} Adicionar pergunta</button>
@@ -413,7 +416,7 @@ function editarCurso(curso) {
         }
         const minimo = Math.min(100, Math.max(10, Number($('cur-minimo').value) || 70));
         const novo = {
-            titulo, descricao: $('cur-desc').value.trim(), horas: Number($('cur-horas').value) || 0,
+            titulo, descricao: $('cur-desc').value.trim(), modulo: ($('cur-modulo').value.trim().replace(/\s+/g, ' ').toUpperCase() || MODULO_PADRAO).slice(0, 40),
             prova: usadas.length ? { minimo, questoes: qProva } : null,
             ativo: $('cur-ativo').checked, ordem: curso?.ordem ?? Date.now(),
             criadoEm: curso?.criadoEm || Date.now(), editadoEm: Date.now(),
@@ -519,6 +522,11 @@ export function desenharEquipe(lista, { admin = false, mostrarPosto = false } = 
                     const rot = a.completo ? `Concluído${a.prova && a.nota !== null ? ` · nota ${a.nota}%` : ''}` : a.faltaProva ? (a.tentativas ? `Prova: ${a.tentativas} tentativa${a.tentativas > 1 ? 's' : ''}, melhor ${a.nota}%` : 'Falta a prova') : `${a.feitas}/${a.total} aulas`;
                     return `<li><span>${esc(c.titulo)}</span><span class="chip ${a.completo ? 'chip-verde' : a.feitas ? 'chip-amarelo' : 'chip-cinza'}">${rot}</span>
                         ${cert ? `<button type="button" class="botao botao-claro botao-mini" data-cert-u="${esc(f.usuario)}" data-cert-c="${esc(c.id)}" title="Certificado de ${dataCurta(cert.em)}">${icone('medalha')} Certificado</button>` : ''}</li>`;
+                }).join('')}</ul>
+                <ul class="frentista-cursos frentista-modulos">${modulosDe(publicados).map(m => {
+                    const am = andamentoModulo(m, prog, prv), cert = certs[m.id];
+                    return `<li><span><b>Módulo ${esc(m.nome)}</b></span><span class="chip ${cert ? 'chip-verde' : am.feitos ? 'chip-amarelo' : 'chip-cinza'}">${cert ? 'Certificado' : `${am.feitos} de ${am.total} cursos`}</span>
+                        ${cert ? `<button type="button" class="botao botao-claro botao-mini" data-cert-u="${esc(f.usuario)}" data-cert-c="${esc(m.id)}" title="Certificado de ${dataCurta(cert.em)}">${icone('medalha')} Certificado</button>` : ''}</li>`;
                 }).join('')}</ul>` : '<p class="vazio-lista">Nenhum curso publicado.</p>'}
                 ${admin ? `<div class="acoes frentista-acoes">
                     <button type="button" class="botao botao-claro botao-mini" data-f="editar" data-u="${esc(f.usuario)}">${icone('lapis')} Nome / posto / função</button>

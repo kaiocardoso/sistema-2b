@@ -1153,3 +1153,11 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .caixa-marcar { display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: .9rem; }
 .pedir-campos { display: grid; gap: 10px; margin-top: 8px; }
 .campo-erro { border-color: var(--vermelho, #E53935) !important; }
+.modulo-bloco { display: grid; gap: 10px; margin-bottom: 18px; }
+.modulo-cabeca { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 2px; border-bottom: 2px solid var(--borda, #eee); }
+.modulo-cabeca small { display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--texto-2); font-weight: 800; }
+.modulo-cabeca strong { font-size: 1.05rem; }
+.modulo-cursos { display: grid; gap: 10px; }
+.modulo-tag { display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 800; color: var(--texto-2); }
+.frentista-modulos { margin-top: 8px; }
+#certificado-impressao .cert-cursos { font-size: 10pt; color: #555; margin: -4px 0 6px; }
