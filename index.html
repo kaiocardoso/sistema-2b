@@ -720,7 +720,8 @@
                     <div id="compras-produtos"></div>
                     <div id="compras-tabela"></div>
                     <div class="acoes">
-                        <button type="button" class="botao botao-primario" id="compras-pdf"><i data-icone="documento"></i> Relatório em PDF</button>
+                        <button type="button" class="botao botao-primario" id="compras-pdf"><i data-icone="documento"></i> Relatório resumido (PDF)</button>
+                        <button type="button" class="botao botao-claro" id="compras-pdf-det"><i data-icone="documento"></i> Relatório detalhado (PDF)</button>
                         <button type="button" class="botao botao-claro" id="compras-csv"><i data-icone="baixar"></i> Baixar planilha</button>
                         <button type="button" class="botao botao-claro" id="compras-copiar"><i data-icone="mensagem"></i> Copiar resumo para o WhatsApp</button>
                         <button type="button" class="botao botao-texto" id="compras-atualizar"><i data-icone="atualizar"></i> Recarregar</button>
@@ -745,6 +746,10 @@
                         <div class="grade-2">
                             <div><label class="rotulo" for="bb-data">Dia</label><input type="date" class="campo" id="bb-data"></div>
                             <div><label class="rotulo" for="bb-dist">Distribuidora</label><select class="campo" id="bb-dist"><option value="__nova">+ Nova distribuidora…</option></select></div>
+                        </div>
+                        <div class="grade-2">
+                            <div><label class="rotulo" for="bb-ate">Até o dia (opcional)</label><input type="date" class="campo" id="bb-ate"><small class="dica">Para gravar o mesmo preço em vários dias seguidos.</small></div>
+                            <div class="bb-repetir-caixa"><button type="button" class="botao botao-claro" id="bb-repetir"><i data-icone="atualizar"></i> Repetir último preço</button><small class="dica">Puxa o último preço lançado desta distribuidora para você conferir.</small></div>
                         </div>
                         <div id="bb-nova" class="oculto"><label class="rotulo" for="bb-nova-nome">Nome da nova distribuidora</label><input type="text" class="campo" id="bb-nova-nome" maxlength="60" placeholder="ex.: LARCO, ROYAL FIC, FEDERAL"></div>
                         <div class="grade-2">

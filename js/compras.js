@@ -4,7 +4,7 @@ import { db, ref, get, set, update, serverTimestamp, auth, CAMINHO } from "./fir
 import { configPostos, rotulosProdutos } from "./config.js";
 import { estado, buscarCargas, registrarLog } from "./dados.js";
 import { lerXML } from "./xml-cargas.js";
-import { $, esc, num, hojeISO, dataBR, aviso, comEspera } from "./util.js";
+import { $, esc, num, hojeISO, dataBR, aviso, comEspera, confirmar } from "./util.js";
 import { icone } from "./icones.js";
 
 export const LIMITE_DIF_LITRO = 0.07;
@@ -165,15 +165,29 @@ export function iniciarCompras() {
         $('compras-atualizar').onclick = (e) => comEspera(e.currentTarget, async () => { await carregarBase(true); desenhar(); desenharPrecos(); });
         $('compras-csv').onclick = baixarCsv;
         $('compras-copiar').onclick = copiarResumo;
-        $('compras-pdf').onclick = imprimirRelatorio;
+        $('compras-pdf').onclick = () => imprimirRelatorio('resumido');
+        $('compras-pdf-det').onclick = () => imprimirRelatorio('detalhado');
         $('bb-data').value = hojeISO(); $('bb-data').max = hojeISO();
         $('bb-data').onchange = preencherFormPrecos;
         $('form-bb').onsubmit = salvarPrecosDia;
+        $('bb-repetir').onclick = repetirUltimo;
+        $('bb-ate').max = hojeISO();
         $('form-bb').classList.toggle('oculto', !ehAdmin());
         $('compras-importar-bloco').classList.toggle('oculto', !ehAdmin());
         $('compras-xml').onchange = importarXmls;
         $('compras-tabela').addEventListener('change', (e) => { if (e.target.matches('[data-bb-linha]')) salvarBBLinha(e.target); });
         $('compras-tabela').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-bb-linha]')) { e.preventDefault(); e.target.blur(); } });
+        $('bb-lista').addEventListener('click', (e) => {
+            const r = e.target.closest('[data-bb-rep]'); if (!r) return;
+            // copia os preços daquele dia para o formulário, a partir do dia seguinte até hoje
+            const x = precosDoDia(precosBB, r.dataset.bbRep)[r.dataset.bbDist] || {};
+            $('bb-dist').value = r.dataset.bbDist; $('bb-nova').classList.add('oculto');
+            PRODUTOS_COMPRA.forEach(p => { $(`bb-${p}`).value = x[p] ? String(x[p]).replace('.', ',') : ''; });
+            const seg = diasEntre(r.dataset.bbRep, hojeISO())[1] || hojeISO();
+            $('bb-data').value = seg; $('bb-ate').value = seg < hojeISO() ? hojeISO() : '';
+            aviso(`Preços de ${nomeDist(r.dataset.bbDist)} de ${dataBR(r.dataset.bbRep).slice(0, 5)} copiados. Confira os dias, mude o que precisar e salve.`);
+            $('form-bb').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
         $('bb-lista').onclick = (e) => { const b = e.target.closest('[data-bb-dia]'); if (b) { $('bb-data').value = b.dataset.bbDia; if (b.dataset.bbDist && b.dataset.bbDist !== SEM_DIST) $('bb-dist').value = b.dataset.bbDist; $('bb-nova').classList.add('oculto'); preencherFormPrecos(); $('form-bb').scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
     }
     $('compras-tabela').innerHTML = '<p class="dica">Carregando…</p>';
@@ -194,14 +208,47 @@ function desenharPrecos() {
     const linhas = [];
     dias.forEach(d => Object.entries(precosDoDia(precosBB, d)).sort((a, b) => nomeDist(a[0]).localeCompare(nomeDist(b[0]))).forEach(([dist, x]) => linhas.push({ d, dist, x })));
     $('bb-lista').innerHTML = linhas.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Dia · distribuidora</th>${PRODUTOS_COMPRA.map(p => `<th>${rotulosProdutos[p]}</th>`).join('')}<th></th></tr></thead><tbody>
-        ${linhas.map(({ d, dist, x }) => `<tr><td>${dataBR(d).slice(0, 5)}<small>${esc(nomeDist(dist))}</small></td>${PRODUTOS_COMPRA.map(p => `<td>${x[p] ? reaisL(x[p]) : '–'}</td>`).join('')}<td>${ehAdmin() && dist !== SEM_DIST ? `<button type="button" class="botao botao-texto" data-bb-dia="${d}" data-bb-dist="${dist}">Editar</button>` : ''}</td></tr>`).join('')}
+        ${linhas.map(({ d, dist, x }) => `<tr><td>${dataBR(d).slice(0, 5)}<small>${esc(nomeDist(dist))}</small></td>${PRODUTOS_COMPRA.map(p => `<td>${x[p] ? reaisL(x[p]) : '–'}</td>`).join('')}<td>${ehAdmin() && dist !== SEM_DIST ? `<button type="button" class="botao botao-texto" data-bb-dia="${d}" data-bb-dist="${dist}">Editar</button><button type="button" class="botao botao-texto" data-bb-rep="${d}" data-bb-dist="${dist}">Repetir</button>` : ''}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="dica">Nenhum preço lançado ainda.</p>';
+}
+
+// dias de "de" até "ate" (inclusive), no máximo 62
+function diasEntre(de, ate) {
+    const r = [], d = new Date(de + 'T12:00:00'), fim = new Date((ate || de) + 'T12:00:00');
+    while (d <= fim && r.length < 62) { r.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); d.setDate(d.getDate() + 1); }
+    return r;
+}
+
+// Último preço lançado da distribuidora antes do dia escolhido (para repetir)
+function ultimoPrecoAntes(dist, dia) {
+    const dias = Object.keys(precosBB).filter(d => d < dia).sort().reverse();
+    for (const d of dias) { const x = precosDoDia(precosBB, d)[dist]; if (x && Object.keys(x).length) return { dia: d, precos: x }; }
+    return null;
+}
+
+function repetirUltimo() {
+    const dist = $('bb-dist').value, dia = $('bb-data').value;
+    if (!dist || dist === '__nova') { aviso('Escolha a distribuidora primeiro.', 'erro'); return; }
+    const u = ultimoPrecoAntes(dist, dia || hojeISO());
+    if (!u) { aviso(`${nomeDist(dist)} ainda não tem preço lançado antes de ${dataBR(dia).slice(0, 5)}.`, 'erro'); return; }
+    PRODUTOS_COMPRA.forEach(p => { $(`bb-${p}`).value = u.precos[p] ? String(u.precos[p]).replace('.', ',') : ''; });
+    // sugere repetir do dia seguinte ao último lançado até hoje
+    const seguinte = diasEntre(u.dia, hojeISO())[1];
+    if (seguinte && seguinte < dia) $('bb-data').value = seguinte;
+    if (!$('bb-ate').value || $('bb-ate').value < $('bb-data').value) $('bb-ate').value = hojeISO() > $('bb-data').value ? hojeISO() : '';
+    aviso(`Preços de ${nomeDist(dist)} de ${dataBR(u.dia).slice(0, 5)} carregados. Confira, mude o que precisar e salve.`);
+    $('bb-s10').focus();
 }
 
 async function salvarPrecosDia(e) {
     e.preventDefault();
     const dia = $('bb-data').value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) { aviso('Escolha o dia.', 'erro'); return; }
+    const ate = $('bb-ate').value && $('bb-ate').value !== dia ? $('bb-ate').value : '';
+    if (ate && ate < dia) { aviso('O "até o dia" tem que ser depois do dia escolhido.', 'erro'); $('bb-ate').focus(); return; }
+    if (ate && ate > hojeISO()) { aviso('O "até o dia" não pode passar de hoje.', 'erro'); $('bb-ate').focus(); return; }
+    const dias = diasEntre(dia, ate);
+    if (ate && dias.at(-1) !== ate) { aviso('No máximo 62 dias de uma vez.', 'erro'); return; }
     const v = {};
     for (const p of PRODUTOS_COMPRA) {
         const t = $(`bb-${p}`).value.trim().replace(',', '.');
@@ -215,14 +262,21 @@ async function salvarPrecosDia(e) {
     const nomeNovo = $('bb-nova-nome').value.trim().replace(/\s+/g, ' ').toUpperCase();
     if (dist === '__nova' && !nomeNovo) { aviso('Digite o nome da distribuidora.', 'erro'); $('bb-nova-nome').focus(); return; }
     if (dist === '__nova') { const ja = listaDist().find(([, d]) => d.nome === nomeNovo); if (ja) dist = ja[0]; }
+    if (dias.length > 1 && dist !== '__nova') {
+        const ja = dias.filter(d => Object.keys(precosDoDia(precosBB, d)[dist] || {}).length);
+        if (ja.length && !(await confirmar('Substituir preços?', `${nomeDist(dist)} já tem preço em ${ja.length} desses dias (${ja.map(d => dataBR(d).slice(0, 5)).join(', ')}). Eles serão trocados pelos preços deste formulário.`, 'Substituir'))) return;
+    }
     await comEspera(e.submitter, async () => {
         try {
             if (dist === '__nova') dist = await criarDistribuidora(nomeNovo);
-            await set(ref(db, `${CAMINHO.precosBB}/${dia}/${dist}`), { ...v, em: serverTimestamp(), por: auth.currentUser.email });
-            precosBB[dia] = { ...(precosBB[dia] || {}), [dist]: v };
-            $('bb-nova-nome').value = ''; opcoesDistribuidoras(); $('bb-dist').value = dist; $('bb-nova').classList.add('oculto');
-            registrarLog('compras', `Lançou o preço da bandeira branca de ${nomeDist(dist)} em ${dataBR(dia)}: ${Object.entries(v).map(([p, x]) => `${rotulosProdutos[p]} ${reaisL(x)}`).join(', ')}`);
-            aviso('Preços salvos!');
+            const mud = {};
+            dias.forEach(d => { mud[`${CAMINHO.precosBB}/${d}/${dist}`] = { ...v, em: serverTimestamp(), por: auth.currentUser.email }; });
+            await update(ref(db), mud);
+            dias.forEach(d => { precosBB[d] = { ...(precosBB[d] || {}), [dist]: v }; });
+            $('bb-nova-nome').value = ''; $('bb-ate').value = ''; opcoesDistribuidoras(); $('bb-dist').value = dist; $('bb-nova').classList.add('oculto');
+            const quando = dias.length > 1 ? `de ${dataBR(dias[0])} a ${dataBR(dias.at(-1))} (${dias.length} dias)` : `em ${dataBR(dia)}`;
+            registrarLog('compras', `Lançou o preço da bandeira branca de ${nomeDist(dist)} ${quando}: ${Object.entries(v).map(([p, x]) => `${rotulosProdutos[p]} ${reaisL(x)}`).join(', ')}`);
+            aviso(dias.length > 1 ? `Preços salvos em ${dias.length} dias!` : 'Preços salvos!');
             desenharPrecos(); desenhar();
         } catch (err) { console.error(err); aviso('Não foi salvo: ' + (err.code || err.message), 'erro'); }
     });
@@ -307,8 +361,9 @@ function baixarCsv() {
 }
 
 // ---------- relatório em PDF (impressão) ----------
-function imprimirRelatorio() {
+function imprimirRelatorio(modo = 'detalhado') {
     if (!ultimo?.res.comparadas) { aviso('Ainda não há compras com o preço da bandeira branca neste mês.', 'erro'); return; }
+    const resumido = modo === 'resumido';
     const { linhas, res, mes, posto, comparar } = ultimo;
     const com = linhas.filter(l => l.bb);
     const classe = (difL) => difL > LIMITE_DIF_LITRO ? 'cp-acima' : 'cp-ok';
@@ -319,8 +374,14 @@ function imprimirRelatorio() {
     const area = document.createElement('div');
     area.id = 'relatorio-impressao';
     area.className = 'cp-impressao';
-    area.innerHTML = `<style>@page { size: A4 landscape; margin: 10mm; }</style>
-        <header><img src="img/logo-2b.png" alt=""><div><h1>Preço de compra × bandeira branca</h1><p>${posto ? esc(posto) : 'Rede 2B · todos os postos'} · ${nomeMes(mes)}</p></div>
+    const piores = com.filter(l => l.acima).sort((a, b) => b.difL - a.difL);
+    const blocoAcima = piores.length ? `<h3>Compras acima de 7 centavos (${piores.length})</h3>
+        <table class="cp-tab cp-det"><thead><tr><th>Dia</th><th>Posto</th><th>Produto</th><th>Litros</th><th>Shell R$/L</th><th>Bandeira branca R$/L</th><th>Diferença ¢/L</th><th>Diferença R$</th></tr></thead><tbody>
+        ${piores.slice(0, 15).map(l => `<tr class="cp-linha-acima"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unit)}</td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="cp-acima"><b>${centavos(l.difL)}</b></td><td class="cp-acima">${reais(l.dif)}</td></tr>`).join('')}
+        </tbody></table>${piores.length > 15 ? `<p class="obs">E mais ${piores.length - 15}: veja o relatório detalhado.</p>` : ''}`
+        : `<h3>Compras acima de 7 centavos</h3><p class="cp-tudo-ok">Nenhuma compra passou de 7 centavos por litro neste período.</p>`;
+    area.innerHTML = `<style>@page { size: A4 ${resumido ? 'portrait' : 'landscape'}; margin: 10mm; }</style>
+        <header><img src="img/logo-2b.png" alt=""><div><h1>Preço de compra × bandeira branca</h1><p>${resumido ? 'Resumo · ' : 'Detalhado · '}${posto ? esc(posto) : 'Rede 2B · todos os postos'} · ${nomeMes(mes)}</p></div>
             <div class="periodo"><span>Comparado com</span><b>${esc(contra)}</b></div></header>
         <div class="cp-cards">
             <div><span>Pago na Shell</span><b>${reais(res.total)}</b><small>${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}</small></div>
@@ -331,10 +392,10 @@ function imprimirRelatorio() {
         <h3>Por produto</h3>
         <table class="cp-tab">${cab}<tbody>${res.porProduto.map(x => linhaTot(rotulosProdutos[x.produto], x)).join('')}${totalLinha}</tbody></table>
         ${!posto && res.porPosto.length > 1 ? `<h3>Por posto</h3><table class="cp-tab">${cab}<tbody>${res.porPosto.map(x => linhaTot(esc(x.posto), x)).join('')}${totalLinha}</tbody></table>` : ''}
-        <h3>Compra a compra</h3>
+        ${resumido ? blocoAcima : `<h3>Compra a compra</h3>
         <table class="cp-tab cp-det"><thead><tr><th>Dia</th><th>Posto</th><th>NF</th><th>Produto</th><th>Litros</th><th>Shell R$/L</th><th>Bandeira branca R$/L</th><th>Diferença ¢/L</th><th>%</th><th>Diferença R$</th></tr></thead><tbody>
             ${com.map(l => `<tr class="${l.acima ? 'cp-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${esc(l.numero)}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unit)}</td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="${classe(l.difL)}"><b>${centavos(l.difL)}</b></td><td class="${classe(l.difL)}">${pctTxt(l.bb ? (l.unit - l.bb) / l.bb : 0)}</td><td class="${classe(l.difL)}">${reais(l.dif)}</td></tr>`).join('')}
-        </tbody></table>
+        </tbody></table>`}
         <p class="cp-legenda"><span class="cp-ok">■ até 7 centavos por litro: aceitável</span><span class="cp-acima">■ acima de 7 centavos por litro: não aceitável</span></p>
         <p class="obs">Diferença = preço pago na Shell − preço da bandeira branca do mesmo dia, para a mesma quantidade. Positiva: a Shell saiu mais cara; negativa: saiu mais barata. Porcentagem calculada sobre o valor da bandeira branca.${res.semBB ? ` ${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem preço da bandeira branca do dia ficaram fora da conta.` : ''}${res.semPreco ? ` ${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} sem o preço separado na nota ficaram fora.` : ''}</p>
         <footer>Gerado em ${new Date().toLocaleString('pt-BR')} · Sistema Postos 2B</footer>`;

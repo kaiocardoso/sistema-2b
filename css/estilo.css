@@ -1146,3 +1146,5 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
     #relatorio-impressao.cp-impressao .cp-tag.ok { background: #EAF7EF !important; color: #11703A; }
     #relatorio-impressao.cp-impressao .cp-legenda { display: flex; gap: 16px; font-size: 8pt; font-weight: 800; margin: 6px 0 0; }
 }
+.bb-repetir-caixa { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+@media print { #relatorio-impressao.cp-impressao .cp-tudo-ok { color: #11703A; font-weight: 800; } }
