@@ -1,32 +1,49 @@
 // Empréstimos de combustível entre postos (gestor e gerente)
 import { configPostos, produtosEmprestimo } from "./config.js";
-import { estado, criarEmprestimo, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
-import { $, esc, num, dataBR, hojeISO, aviso, comEspera, pedirNumero, confirmar } from "./util.js";
+import { estado, criarEmprestimo, confirmarChegada, aReceber, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
+import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirCampos, agoraLocal } from "./util.js";
 import { icone } from "./icones.js";
 
 export function montarFormEmprestimo(idForm) {
     const form = $(idForm);
     const opcoesPostos = Object.keys(configPostos).map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
     form.innerHTML = `
-        <div><label class="rotulo">Data</label><input type="date" name="data" class="campo" required value="${hojeISO()}"></div>
+        <div><label class="rotulo">Data e hora da saída</label><input type="datetime-local" name="saida" class="campo" required value="${agoraLocal()}" max="${agoraLocal()}"></div>
         <div><label class="rotulo">Quem emprestou (saiu de)</label><select name="origem" class="campo" required><option value="">Selecione...</option>${opcoesPostos}</select></div>
         <div><label class="rotulo">Quem recebeu (vai devolver)</label><select name="destino" class="campo" required><option value="">Selecione...</option>${opcoesPostos}</select></div>
         <div><label class="rotulo">Combustível</label><select name="produto" class="campo" required>${produtosEmprestimo.map(p => `<option>${p}</option>`).join('')}</select></div>
         <div><label class="rotulo">Litragem (L)</label><input type="number" inputmode="decimal" step="any" min="1" name="volume" class="campo" placeholder="Ex: 5000" required></div>
+        <label class="caixa-marcar"><input type="checkbox" name="chegou"> Já chegou e foi descarregado no posto que recebeu</label>
+        <div class="emp-chegada oculto">
+            <div><label class="rotulo">Data e hora da chegada</label><input type="datetime-local" name="chegadaEm" class="campo" value="${agoraLocal()}" max="${agoraLocal()}"></div>
+            <div><label class="rotulo">Quem conferiu a descarga</label><input type="text" name="conferente" class="campo" maxlength="60" placeholder="Nome de quem acompanhou"></div>
+        </div>
+        <small class="dica">A saída entra sozinha no fechamento de turno do posto que emprestou. A chegada entra no fechamento do posto que recebeu quando for confirmada.</small>
         <button type="submit" class="botao botao-primario">${icone('check')} Registrar</button>`;
+    form.chegou.onchange = () => form.querySelector('.emp-chegada').classList.toggle('oculto', !form.chegou.checked);
     form.onsubmit = async (e) => {
         e.preventDefault();
         const f = new FormData(form);
-        const dados = { data: f.get('data'), origem: f.get('origem'), destino: f.get('destino'), produto: f.get('produto'), volume: Number(f.get('volume')) };
+        const saidaEm = String(f.get('saida') || '').slice(0, 16);
+        if (saidaEm.length !== 16) return aviso('Informe a data e a hora da saída.', 'erro');
+        const dados = { data: saidaEm.slice(0, 10), saidaEm, origem: f.get('origem'), destino: f.get('destino'), produto: f.get('produto'), volume: Number(f.get('volume')) };
+        if (form.chegou.checked) {
+            const ch = String(f.get('chegadaEm') || '').slice(0, 16), conf = String(f.get('conferente') || '').trim();
+            if (ch.length !== 16) return aviso('Informe a data e a hora da chegada.', 'erro');
+            if (ch < saidaEm) return aviso('A chegada não pode ser antes da saída.', 'erro');
+            if (!conf) { form.conferente.focus(); return aviso('Informe quem conferiu a descarga.', 'erro'); }
+            dados.chegada = { data: ch, conferente: conf };
+        }
         if (dados.origem === dados.destino) return aviso('A origem e o destino não podem ser o mesmo posto.', 'erro');
         if (!estado.postos.includes(dados.origem) && !estado.postos.includes(dados.destino)) return aviso('Você só pode registrar empréstimos que envolvam o(s) seu(s) posto(s).', 'erro');
         if (!(dados.volume > 0)) return aviso('Informe uma litragem válida.', 'erro');
         await comEspera(e.submitter, async () => {
             try {
                 await criarEmprestimo(dados);
-                registrarLog('emprestimo_criado', `Registrou empréstimo: ${dados.destino} recebeu ${num(dados.volume)} L de ${dados.produto} do ${dados.origem} (data ${dataBR(dados.data)})`);
-                aviso('Empréstimo registrado!');
-                form.volume.value = '';
+                registrarLog('emprestimo_criado', `Registrou empréstimo: ${num(dados.volume)} L de ${dados.produto} saíram do ${dados.origem} para o ${dados.destino} em ${quandoBR(dados.saidaEm)}${dados.chegada ? `; chegou em ${quandoBR(dados.chegada.data)} (conferido por ${dados.chegada.conferente})` : ' (a receber)'}`);
+                aviso(dados.chegada ? 'Empréstimo registrado!' : `Empréstimo registrado! Falta o ${dados.destino} confirmar a chegada.`);
+                form.volume.value = ''; form.chegou.checked = false; form.conferente.value = ''; form.querySelector('.emp-chegada').classList.add('oculto');
+                form.saida.value = agoraLocal(); form.saida.max = agoraLocal(); form.chegadaEm.value = agoraLocal(); form.chegadaEm.max = agoraLocal();
             } catch (err) { aviso('Erro: ' + err.message, 'erro'); }
         });
     };
@@ -45,6 +62,16 @@ function quitadoEm(emp) {
     return `<br><b class="emp-quitado">Quitado em ${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</b>`;
 }
 
+const quandoBR = (s) => s ? `${s.slice(8, 10)}/${s.slice(5, 7)} às ${s.slice(11, 16)}` : '';
+const podeNoPosto = (posto) => estado.perfil?.papel === 'admin' || estado.perfil?.todos === true || (estado.postos || []).includes(posto);
+
+function linhaTrajeto(emp) {
+    const saida = emp.saida?.data ? `Saiu do ${esc(emp.origem)} em ${quandoBR(emp.saida.data)}` : emp.semSaida ? `Restante de nota, foi direto para o ${esc(emp.destino)}` : `Saiu do ${esc(emp.origem)} e foi para o ${esc(emp.destino)}`;
+    const chegada = emp.chegada?.data ? ` · chegou em ${quandoBR(emp.chegada.data)}${emp.chegada.conferente ? ` (conferido por ${esc(emp.chegada.conferente)})` : ''}` : '';
+    return `<p class="emp-origem">${icone('troca')} ${saida}${chegada}</p>`
+        + (aReceber(emp) ? `<p class="emp-a-receber">${icone('relogio')} A caminho: falta o <b>${esc(emp.destino)}</b> confirmar que chegou e foi descarregado</p>` : '');
+}
+
 function cartaoEmprestimo(id, emp, acoes, i, animar) {
     const devolvido = Number(emp.devolvido) || 0;
     const volume = Number(emp.volume) || 0;
@@ -59,7 +86,7 @@ function cartaoEmprestimo(id, emp, acoes, i, animar) {
         <p class="emp-frase">${pago
             ? `<b class="devedor">${esc(emp.destino)}</b> devolveu <b>${num(volume)} L</b> para <b class="credor">${esc(emp.origem)}</b>`
             : `<b class="devedor">${esc(emp.destino)}</b> deve <b>${num(volume - devolvido)} L</b> para <b class="credor">${esc(emp.origem)}</b>`}</p>
-        <p class="emp-origem">${icone('troca')} Saiu do ${esc(emp.origem)} e foi para o ${esc(emp.destino)}</p>
+        ${linhaTrajeto(emp)}
         <div class="emp-progresso">
             <div class="barra"><div class="nivel-${pago ? 'ok' : 'azul'}" style="--pct:${pct}%"></div></div>
             <p>${pago ? `${icone('check')} Quitado · ${num(volume)} L devolvidos${quitadoEm(emp)}`
@@ -72,10 +99,13 @@ function cartaoEmprestimo(id, emp, acoes, i, animar) {
     </article>`;
 }
 
-const botoesPendente = (id, podeExcluir) => `
-    <button type="button" class="botao botao-claro botao-mini" data-emp-acao="parcial" data-id="${id}">Devolução parcial</button>
-    <button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="quitar" data-id="${id}">${icone('check')} Quitar</button>
-    ${podeExcluir ? `<button type="button" class="botao botao-texto" data-emp-acao="excluir" data-id="${id}">Excluir</button>` : ''}`;
+const botoesPendente = (id, podeExcluir) => {
+    const emp = estado.emprestimos[id];
+    const excluir = podeExcluir ? `<button type="button" class="botao botao-texto" data-emp-acao="excluir" data-id="${id}">Excluir</button>` : '';
+    if (aReceber(emp)) return (podeNoPosto(emp.destino) ? `<button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="chegou" data-id="${id}">${icone('check')} Confirmar chegada</button>` : '') + excluir;
+    return `<button type="button" class="botao botao-claro botao-mini" data-emp-acao="parcial" data-id="${id}">Devolução parcial</button>
+    <button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="quitar" data-id="${id}">${icone('check')} Quitar</button>${excluir}`;
+};
 
 const resumo = (el, n) => { el.textContent = n ? `${n} pendente${n > 1 ? 's' : ''}` : 'Nenhum pendente'; el.classList.toggle('chip-amarelo', n > 0); el.classList.toggle('chip-cinza', !n); };
 
@@ -121,20 +151,37 @@ export function ativarAcoesEmprestimo() {
         if (!emp) return;
         const volume = Number(emp.volume), devolvido = Number(emp.devolvido) || 0;
         try {
-            if (botao.dataset.empAcao === 'parcial') {
-                const val = await pedirNumero('Devolução parcial', `Quantos litros de ${emp.produto} voltaram para ${emp.origem}? Faltam ${num(volume - devolvido)} L.`);
-                if (val === null || String(val).trim() === '') return;
-                const agora = Number(String(val).replace(',', '.'));
-                if (isNaN(agora) || agora <= 0) return aviso('Valor inválido.', 'erro');
-                const novo = Math.min(devolvido + agora, volume);
-                await comEspera(botao, () => atualizarDevolucao(id, novo, `Devol. parcial de ${num(agora)}L por ${responsavel()}`));
-                registrarLog('emprestimo_devolucao', `Devolução parcial de ${num(agora)} L de ${emp.produto}: ${emp.destino} devolveu para ${emp.origem}. Faltavam ${num(volume - devolvido)} L, agora faltam ${num(volume - novo)} L`, { emprestimo: id });
-                aviso('Devolução registrada.');
-            } else if (botao.dataset.empAcao === 'quitar') {
-                if (!await confirmar('Quitar empréstimo', `Confirmar que os ${num(volume)} L de ${emp.produto} foram totalmente devolvidos?`, 'Quitar')) return;
-                await comEspera(botao, () => atualizarDevolucao(id, volume, `Quitado por ${responsavel()}`));
-                registrarLog('emprestimo_quitado', `Quitou empréstimo: ${emp.destino} devolveu os ${num(volume)} L de ${emp.produto} para ${emp.origem} (empréstimo de ${dataBR(emp.data)})`, { emprestimo: id });
-                aviso('Empréstimo quitado.');
+            const quandoValido = (q) => { const s = String(q || '').slice(0, 16); return s.length === 16 && s <= agoraLocal() ? s : null; };
+            const msDe = (s) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13), +s.slice(14, 16)).getTime();
+            if (botao.dataset.empAcao === 'chegou') {
+                const r = await pedirCampos('Confirmar chegada', `${num(volume)} L de ${emp.produto} do ${emp.origem} chegaram e foram descarregados no ${emp.destino}?`, [
+                    { nome: 'quando', rotulo: 'Data e hora da descarga', tipo: 'datetime-local', valor: agoraLocal(), obrigatorio: true },
+                    { nome: 'conferente', rotulo: 'Quem conferiu', placeholder: 'Nome de quem acompanhou', obrigatorio: true }], 'Confirmar chegada');
+                if (!r) return;
+                const q = quandoValido(r.quando);
+                if (!q) return aviso('Data e hora inválidas (não pode ser no futuro).', 'erro');
+                if (emp.saida?.data && q < emp.saida.data) return aviso('A chegada não pode ser antes da saída.', 'erro');
+                await comEspera(botao, () => confirmarChegada(id, q, r.conferente));
+                registrarLog('emprestimo_chegada', `Confirmou a chegada de ${num(volume)} L de ${emp.produto} do ${emp.origem} no ${emp.destino} em ${quandoBR(q)} (conferido por ${r.conferente})`, { emprestimo: id });
+                aviso('Chegada confirmada! A descarga entra no fechamento de turno.');
+            } else if (botao.dataset.empAcao === 'parcial' || botao.dataset.empAcao === 'quitar') {
+                const quitar = botao.dataset.empAcao === 'quitar';
+                const campos = [
+                    ...(quitar ? [] : [{ nome: 'litros', rotulo: `Litros devolvidos (faltam ${num(volume - devolvido)} L)`, tipo: 'number', obrigatorio: true }]),
+                    { nome: 'quando', rotulo: `Data e hora em que chegou no ${emp.origem}`, tipo: 'datetime-local', valor: agoraLocal(), obrigatorio: true },
+                    { nome: 'conferente', rotulo: 'Quem conferiu', placeholder: 'Nome de quem acompanhou', obrigatorio: true }];
+                const r = await pedirCampos(quitar ? 'Quitar empréstimo' : 'Devolução parcial',
+                    quitar ? `Os ${num(volume - devolvido)} L de ${emp.produto} que faltavam voltaram do ${emp.destino} para o ${emp.origem}?` : `Quantos litros de ${emp.produto} voltaram do ${emp.destino} para o ${emp.origem}?`, campos, quitar ? 'Quitar' : 'Registrar');
+                if (!r) return;
+                const q = quandoValido(r.quando);
+                if (!q) return aviso('Data e hora inválidas (não pode ser no futuro).', 'erro');
+                const litros = quitar ? volume - devolvido : Number(String(r.litros).replace(',', '.'));
+                if (!(litros > 0)) return aviso('Valor inválido.', 'erro');
+                const novo = Math.min(devolvido + litros, volume);
+                await comEspera(botao, () => atualizarDevolucao(id, novo, `${quitar ? 'Quitado' : `Devol. parcial de ${num(litros)}L`} por ${responsavel()} · conferido por ${r.conferente}`.slice(0, 200), msDe(q)));
+                if (quitar) registrarLog('emprestimo_quitado', `Quitou empréstimo: ${emp.destino} devolveu ${num(litros)} L de ${emp.produto} para ${emp.origem} em ${quandoBR(q)} (conferido por ${r.conferente}; empréstimo de ${dataBR(emp.data)})`, { emprestimo: id });
+                else registrarLog('emprestimo_devolucao', `Devolução parcial de ${num(litros)} L de ${emp.produto}: ${emp.destino} devolveu para ${emp.origem} em ${quandoBR(q)} (conferido por ${r.conferente}). Faltavam ${num(volume - devolvido)} L, agora faltam ${num(volume - novo)} L`, { emprestimo: id });
+                aviso(quitar ? 'Empréstimo quitado. A devolução entra no fechamento dos dois postos.' : 'Devolução registrada. Entra no fechamento dos dois postos.');
             } else if (botao.dataset.empAcao === 'excluir') {
                 if (!await confirmar('Excluir empréstimo', 'Use só para lançamentos feitos por engano. Essa ação não pode ser desfeita.', 'Excluir', true)) return;
                 await comEspera(botao, () => excluirEmprestimo(id));

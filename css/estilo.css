@@ -1148,3 +1148,8 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 }
 .bb-repetir-caixa { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
 @media print { #relatorio-impressao.cp-impressao .cp-tudo-ok { color: #11703A; font-weight: 800; } }
+.emp-a-receber { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: #FFF3C4; color: #7A5200; font-size: .82rem; font-weight: 700; display: flex; gap: 6px; align-items: center; }
+.saida-emp { display: block; color: #A35F00; font-weight: 700; }
+.caixa-marcar { display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: .9rem; }
+.pedir-campos { display: grid; gap: 10px; margin-top: 8px; }
+.campo-erro { border-color: var(--vermelho, #E53935) !important; }

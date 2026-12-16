@@ -157,16 +157,42 @@ export function responsavel() {
     return estado.perfil.papel === 'gestor' ? `Gestor: ${estado.perfil.nome}` : `Gerente: ${estado.postoAtivo}`;
 }
 
-export async function criarEmprestimo({ data, origem, destino, produto, volume }) {
+// Empréstimo: sai do posto que empresta (saída no fechamento dele) e fica "a receber" até o
+// outro posto confirmar a chegada (descarga no fechamento dele). saidaEm/chegadaEm = AAAA-MM-DDTHH:MM
+export async function criarEmprestimo({ data, origem, destino, produto, volume, saidaEm, chegada }) {
     const timestamp = Date.now();
     const quem = responsavel();
     const email = auth.currentUser.email;
-    await set(ref(db, `${CAMINHO.emprestimos}/${timestamp}`), {
+    const id = String(timestamp), p = produtoDoEmprestimo(produto);
+    const emp = {
         data, origem, destino, produto, volume, devolvido: 0, status: 'pendente', timestamp,
         criadoPor: quem, atualizadoPor: `Criado por ${quem}`,
-        criadoPorEmail: email, atualizadoPorEmail: email
-    });
+        criadoPorEmail: email, atualizadoPorEmail: email, v: 2,
+        ...(saidaEm ? { saida: { data: saidaEm } } : {}),
+        ...(chegada ? { chegada: { data: chegada.data, conferente: String(chegada.conferente || '').slice(0, 60), por: email } } : {})
+    };
+    const m = { [`${CAMINHO.emprestimos}/${id}`]: emp };
+    if (p && saidaEm && configPostos[origem]) m[`${CAMINHO.descargas}/${origem}/emp_${id}_s`] = { data: saidaEm, itens: { [p]: volume }, emprestimo: id, saida: true };
+    if (p && chegada && configPostos[destino]) m[`${CAMINHO.descargas}/${destino}/emp_${id}_c`] = { data: chegada.data, itens: { [p]: volume }, emprestimo: id };
+    await update(ref(db), m);
+    return id;
 }
+
+// O posto que recebeu confirma que o combustível chegou e foi descarregado
+export async function confirmarChegada(id, quando, conferente) {
+    const emp = estado.emprestimos[id];
+    const p = produtoDoEmprestimo(emp.produto);
+    const m = {
+        [`${CAMINHO.emprestimos}/${id}/chegada`]: { data: quando, conferente: String(conferente || '').slice(0, 60), por: auth.currentUser.email },
+        [`${CAMINHO.emprestimos}/${id}/atualizadoPor`]: `Chegada confirmada por ${responsavel()}`.slice(0, 200),
+        [`${CAMINHO.emprestimos}/${id}/atualizadoPorEmail`]: auth.currentUser.email
+    };
+    if (p && configPostos[emp.destino]) m[`${CAMINHO.descargas}/${emp.destino}/emp_${id}_c`] = { data: quando, itens: { [p]: Number(emp.volume) }, emprestimo: String(id) };
+    await update(ref(db), m);
+}
+
+// Empréstimo novo (desta versão) que ainda não teve a chegada confirmada no posto que recebeu
+export const aReceber = (emp) => !!emp && emp.v === 2 && !emp.chegada;
 
 // Produto do empréstimo (texto) → código do produto
 const PRODUTO_EMP = { 'DIESEL S-10': 's10', 'DIESEL S-500': 's500', 'GAS. COMUM': 'comum', 'GAS. ADITIVADA': 'vpower', 'ETANOL': 'etanol' };
@@ -181,10 +207,13 @@ export function produtoDoEmprestimo(txt) {
     return null;
 }
 
-export async function atualizarDevolucao(id, novoDevolvido, log) {
+export async function atualizarDevolucao(id, novoDevolvido, log, quandoMs = null) {
     const emp = estado.emprestimos[id];
     const volume = Number(emp.volume);
-    const agora = Date.now(), litros = novoDevolvido - (Number(emp.devolvido) || 0);
+    // momento da devolução: o informado (data e hora em que chegou) ou agora; nunca repetido
+    let agora = Math.min(Number(quandoMs) || Date.now(), Date.now());
+    while ((emp.devolucoes || {})[agora]) agora++;
+    const litros = novoDevolvido - (Number(emp.devolvido) || 0);
     // mantém os campos do jeito que foram gravados (empréstimos antigos podem ter outro formato)
     const mudancas = { [`${CAMINHO.emprestimos}/${id}`]: {
         ...emp,
@@ -199,7 +228,10 @@ export async function atualizarDevolucao(id, novoDevolvido, log) {
     const p = produtoDoEmprestimo(emp.produto);
     if (litros > 0 && p && configPostos[emp.origem]) {
         const d = new Date(agora), z = (x) => String(x).padStart(2, '0');
-        mudancas[`${CAMINHO.descargas}/${emp.origem}/emp_${id}_${agora}`] = { data: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`, itens: { [p]: litros }, emprestimo: String(id) };
+        const quando = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+        mudancas[`${CAMINHO.descargas}/${emp.origem}/emp_${id}_${agora}`] = { data: quando, itens: { [p]: litros }, emprestimo: String(id) };
+        // e sai do posto que devolveu (saída no fechamento dele)
+        if (configPostos[emp.destino]) mudancas[`${CAMINHO.descargas}/${emp.destino}/emp_${id}_${agora}_s`] = { data: quando, itens: { [p]: litros }, emprestimo: String(id), saida: true };
     }
     await update(ref(db), mudancas);
 }
@@ -398,7 +430,8 @@ export function dadosEmprestimo({ data, origem, destino, produto, volume }) {
     const timestamp = Date.now() + Math.floor(Math.random() * 1000);
     const quem = responsavel();
     const email = auth.currentUser.email;
-    return { id: String(timestamp), dados: { data, origem, destino, produto, volume, devolvido: 0, status: 'pendente', timestamp, criadoPor: quem, atualizadoPor: `Criado por ${quem} (descarga de nota)`, criadoPorEmail: email, atualizadoPorEmail: email } };
+    // o restante da nota vai direto do caminhão para o outro posto: não sai do tanque deste; o outro confirma a chegada
+    return { id: String(timestamp), dados: { data, origem, destino, produto, volume, devolvido: 0, status: 'pendente', timestamp, criadoPor: quem, atualizadoPor: `Criado por ${quem} (descarga de nota)`, criadoPorEmail: email, atualizadoPorEmail: email, v: 2, semSaida: true } };
 }
 
 // Grava a carga inteira (administrador) e acerta as entradas do caixa junto
@@ -450,5 +483,8 @@ export async function excluirEmprestimo(id) {
     const mudancas = { [`${CAMINHO.emprestimos}/${id}`]: null };
     // tira também as descargas que as devoluções deste empréstimo tinham mandado para o caixa
     if (configPostos[emp.origem]) Object.keys(emp.devolucoes || {}).forEach(ts => { mudancas[`${CAMINHO.descargas}/${emp.origem}/emp_${id}_${ts}`] = null; });
+    if (configPostos[emp.destino]) Object.keys(emp.devolucoes || {}).forEach(ts => { mudancas[`${CAMINHO.descargas}/${emp.destino}/emp_${id}_${ts}_s`] = null; });
+    if (emp.saida && configPostos[emp.origem]) mudancas[`${CAMINHO.descargas}/${emp.origem}/emp_${id}_s`] = null;
+    if (emp.chegada && configPostos[emp.destino]) mudancas[`${CAMINHO.descargas}/${emp.destino}/emp_${id}_c`] = null;
     await update(ref(db), mudancas);
 }

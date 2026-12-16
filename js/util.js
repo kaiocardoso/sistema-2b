@@ -113,6 +113,44 @@ export function pedirNumero(titulo, mensagem) {
     });
 }
 
+// Janela com vários campos (ex.: litros, data e hora, quem conferiu). Devolve { nome: valor } ou null.
+// campos: [{ nome, rotulo, tipo: 'number'|'datetime-local'|'text', valor, placeholder, obrigatorio }]
+export function pedirCampos(titulo, mensagem, campos, textoOk = 'Confirmar') {
+    return new Promise((resolve) => {
+        const fundo = janela(`
+            <h3>${esc(titulo)}</h3>
+            ${mensagem ? `<p class="texto-suave">${esc(mensagem)}</p>` : ''}
+            <form class="pedir-campos">
+                ${campos.map(c => `<div><label class="rotulo">${esc(c.rotulo)}</label><input class="campo" name="${c.nome}" type="${c.tipo || 'text'}" ${c.tipo === 'number' ? 'inputmode="decimal" step="any" min="0"' : ''} value="${esc(c.valor ?? '')}" placeholder="${esc(c.placeholder || '')}" maxlength="80"></div>`).join('')}
+                <div class="acoes">
+                    <button type="button" class="botao botao-claro" data-r="cancelar">Cancelar</button>
+                    <button type="submit" class="botao botao-sucesso">${esc(textoOk)}</button>
+                </div>
+            </form>`, (e, fechar) => {
+                if (e.target === e.currentTarget || e.target.closest('[data-r="cancelar"]')) { fechar(); resolve(null); }
+            });
+        const form = fundo.querySelector('form');
+        form.onsubmit = (e) => {
+            e.preventDefault();
+            const r = {};
+            for (const c of campos) {
+                const v = form.elements[c.nome].value.trim();
+                if (c.obrigatorio && !v) { form.elements[c.nome].focus(); form.elements[c.nome].classList.add('campo-erro'); return; }
+                r[c.nome] = v;
+            }
+            fundo.classList.add('fechando'); setTimeout(() => fundo.remove(), 200);
+            resolve(r);
+        };
+        setTimeout(() => form.querySelector('input')?.focus(), 60);
+    });
+}
+
+// Data e hora local no formato AAAA-MM-DDTHH:MM
+export function agoraLocal(ms = Date.now()) {
+    const d = new Date(ms), z = (x) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+
 // Janela para digitar um texto (ex.: motivo)
 export function pedirTexto(titulo, mensagem, placeholder = '', textoOk = 'Anular') {
     return new Promise((resolve) => {

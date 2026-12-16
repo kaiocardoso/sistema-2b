@@ -71,7 +71,7 @@ function atualizarDescargas(forcar = false) {
     // Desde o último fechamento do posto até agora (se não houver fechamento recente, usa o horário do turno)
     let { ini, fim } = janelaTurno(n, ref);
     // o que já foi declarado no último fechamento corrigido (não pode entrar de novo neste)
-    const jaDeclarado = {};
+    const jaDeclarado = {}, jaDeclaradoSaida = {};
     let iniCorrecao = null;
     if (!correcao && ultimoFechamento) {
         const { ts, reg, anteriorTs } = ultimoFechamento;
@@ -84,27 +84,35 @@ function atualizarDescargas(forcar = false) {
             const antesDoOriginal = {};
             cargasPosto.forEach(d => {
                 const ms = msDe(d.data);
-                if (!(ms >= (Number(anteriorTs) || 0) && ms < iniCorrecao)) return;
+                if (d.saida || !(ms >= (Number(anteriorTs) || 0) && ms < iniCorrecao)) return;
                 Object.entries(d.itens || {}).forEach(([p, l]) => { antesDoOriginal[p] = (antesDoOriginal[p] || 0) + (Number(l) || 0); });
             });
             Object.entries(reg.valores || {}).forEach(([p, v]) => {
                 jaDeclarado[p] = Math.max(0, (Number(v?.descarga) || 0) - (antesDoOriginal[p] || 0));
+                jaDeclaradoSaida[p] = Number(v?.saida) || 0;
             });
         }
         fim = Date.now() + 60000;
     }
-    const soma = {}, entreOriginalECorrecao = {};
+    const soma = {}, entreOriginalECorrecao = {}, saidas = {}, saidasNaCorrecao = {};
     cargasPosto.forEach(d => {
         const ms = msDe(d.data);
         if (!(ms >= ini && ms < fim)) return;
         const naCorrecao = iniCorrecao !== null && ms < Number(ultimoFechamento.ts);
         Object.entries(d.itens || {}).forEach(([p, l]) => {
             if (!(Number(l) > 0)) return;
+            if (d.saida) {   // combustível que saiu do tanque por empréstimo ou devolução
+                saidas[p] = (saidas[p] || 0) + Number(l);
+                if (naCorrecao) saidasNaCorrecao[p] = (saidasNaCorrecao[p] || 0) + Number(l);
+                return;
+            }
             soma[p] = (soma[p] || 0) + Number(l);
             if (naCorrecao) entreOriginalECorrecao[p] = (entreOriginalECorrecao[p] || 0) + Number(l);
         });
     });
     Object.keys(entreOriginalECorrecao).forEach(p => { soma[p] -= Math.min(entreOriginalECorrecao[p], jaDeclarado[p] || 0); });
+    Object.keys(saidasNaCorrecao).forEach(p => { saidas[p] -= Math.min(saidasNaCorrecao[p], jaDeclaradoSaida[p] || 0); });
+    if (!correcao) produtos.forEach(p => definirSaida(p, saidas[p] || 0));
     produtos.forEach(p => {
         const el = $(`${p}-des`);
         if (!el || correcao || ehManual(p)) return;   // ARLA: descarga digitada à mão
@@ -137,7 +145,7 @@ function montarFormularios() {
         <div class="linha-produto">
             <div class="produto-nome">${rotulosProdutos[p]} <small>${unidade(p) === 'un' ? 'unidades' : 'litros'}</small></div>
             ${campo(p, 'ini', 'Est. inicial', `<small class="dica" id="${p}-ant"></small>`)}
-            ${campo(p, 'des', 'Descarga')}
+            ${campo(p, 'des', 'Descarga', `<small class="dica saida-emp" id="${p}-sai"></small>`)}
             ${campo(p, 'ven', 'Vendido')}
             <div class="celula"><label>Est. final</label><div id="${p}-fin" class="resultado">0</div></div>
             ${campo(p, 'reg', 'Régua')}
@@ -178,9 +186,19 @@ function prepararDiaVendas(diaFixo = null) {
             : `Fechamentos salvos até as ${hh}:00 contam para o dia anterior.`;
 }
 
+// Saída por empréstimo/devolução: vem sozinha (registrada no empréstimo) e entra na conta do estoque final
+function definirSaida(p, litros) {
+    const el = $(`${p}-sai`);
+    if (!el) return;
+    el.dataset.valor = litros > 0 ? String(litros) : '';
+    el.textContent = litros > 0 ? `− ${num(litros)} ${unidade(p)} saiu por empréstimo` : '';
+    calcularLinha(p);
+}
+const saidaDe = (p) => Number($(`${p}-sai`)?.dataset.valor) || 0;
+
 function calcularLinha(p) {
     const v = (t) => Number($(`${p}-${t}`).value) || 0;
-    const fin = v('ini') + v('des') - v('ven');
+    const fin = v('ini') + v('des') - v('ven') - saidaDe(p);
     const dif = v('reg') - fin;
     $(`${p}-fin`).textContent = num(fin);
     const difEl = $(`${p}-dif`);
@@ -323,6 +341,7 @@ function iniciarCorrecao() {
     produtos.forEach(p => {
         const v = correcao.reg.valores?.[p] || {};
         $(`${p}-ini`).value = v.inicial ?? '';
+        definirSaida(p, Number(v.saida) || 0);
         $(`${p}-des`).value = v.descarga ?? '';
         $(`${p}-ven`).value = v.vendido ?? '';
         $(`${p}-reg`).value = v.regua ?? '';
@@ -393,12 +412,13 @@ async function salvarPlanilha(e) {
     produtos.forEach(p => {
         const s = (t) => $(`${p}-${t}`).value;
         const [iStr, dStr, vStr, rStr] = [s('ini'), s('des'), s('ven'), s('reg')];
-        valores[p] = { regua: rStr, vendido: vStr, inicial: iStr, descarga: dStr };
+        const sai = saidaDe(p);
+        valores[p] = { regua: rStr, vendido: vStr, inicial: iStr, descarga: dStr, ...(sai > 0 ? { saida: String(sai) } : {}) };
         const i = Number(iStr) || 0, d = Number(dStr) || 0, v = Number(vStr) || 0, r = Number(rStr) || 0;
         const dif = Number($(`${p}-dif`).dataset.valor) || 0;
         if (i > 0 || d > 0 || v > 0 || rStr !== "") {
             const u = unidade(p);
-            txt += `⛽ *${rotulosProdutos[p]}*\nInicial: ${i} ${u} | Descarga: ${d} ${u}\nVendido: ${v} ${u} | Régua: ${r} ${u}\n*Diferença:* ${dif < 0 ? '🔴' : '🟢'} ${dif} ${u}\n\n`;
+            txt += `⛽ *${rotulosProdutos[p]}*\nInicial: ${i} ${u} | Descarga: ${d} ${u}${sai > 0 ? ` | Saída (empréstimo): ${sai} ${u}` : ''}\nVendido: ${v} ${u} | Régua: ${r} ${u}\n*Diferença:* ${dif < 0 ? '🔴' : '🟢'} ${dif} ${u}\n\n`;
         }
     });
 

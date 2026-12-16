@@ -274,7 +274,7 @@
           "data"
         ],
         "$k": {
-          ".write": "auth != null && auth.token.email != null && (((auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child($posto).val() === true) && (auth.token.email === 'admin@rede2b.app' || ((root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gerente' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor') && !data.exists() && newData.exists()))) || ((root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gerente' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor') && !data.exists() && newData.exists() && $k.beginsWith('emp_') && newData.parent().parent().parent().child('postos_2b_emprestimos').child(newData.child('emprestimo').val()).child('origem').val() === $posto && newData.parent().parent().parent().child('postos_2b_emprestimos').child(newData.child('emprestimo').val()).child('devolvido').val() > 0 && ((auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(newData.parent().parent().parent().child('postos_2b_emprestimos').child(newData.child('emprestimo').val()).child('origem').val()).val() === true) || (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(newData.parent().parent().parent().child('postos_2b_emprestimos').child(newData.child('emprestimo').val()).child('destino').val()).val() === true))))",
+          ".write": "auth != null && auth.token.email != null && (((auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child($posto).val() === true) && (auth.token.email === 'admin@rede2b.app' || ((root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gerente' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor') && !data.exists() && newData.exists()))) || ((root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gerente' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor') && !data.exists() && newData.exists() && $k.beginsWith('emp_') && (newData.parent().parent().parent().child('postos_2b_emprestimos').child(newData.child('emprestimo').val()).child('origem').val() === $posto || newData.parent().parent().parent().child('postos_2b_emprestimos').child(newData.child('emprestimo').val()).child('destino').val() === $posto) && ((auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(newData.parent().parent().parent().child('postos_2b_emprestimos').child(newData.child('emprestimo').val()).child('origem').val()).val() === true) || (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(newData.parent().parent().parent().child('postos_2b_emprestimos').child(newData.child('emprestimo').val()).child('destino').val()).val() === true))) || (root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('papel').val() === 'gestor' && data.exists() && !newData.exists() && $k.beginsWith('emp_') && !newData.parent().parent().parent().child('postos_2b_emprestimos').child(data.child('emprestimo').val()).exists() && ((auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(root.child('postos_2b_emprestimos').child(data.child('emprestimo').val()).child('origem').val()).val() === true) || (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('postos').child(root.child('postos_2b_emprestimos').child(data.child('emprestimo').val()).child('destino').val()).val() === true))))",
           ".validate": "newData.hasChildren(['data', 'itens'])",
           "data": {
             ".validate": "newData.isString() && newData.val().length === 16"
@@ -289,6 +289,9 @@
           },
           "$outro": {
             ".validate": false
+          },
+          "saida": {
+            ".validate": "newData.isBoolean()"
           }
         }
       }
@@ -443,6 +446,36 @@
         },
         "$outro": {
           ".validate": "(data.exists() && newData.val() === data.val())"
+        },
+        "v": {
+          ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.val() === 2)"
+        },
+        "semSaida": {
+          ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.isBoolean())"
+        },
+        "saida": {
+          ".validate": "newData.hasChildren(['data'])",
+          "data": {
+            ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && newData.isString() && newData.val().length === 16)"
+          },
+          "$outro": {
+            ".validate": false
+          }
+        },
+        "chegada": {
+          ".validate": "newData.hasChildren(['data', 'por'])",
+          "data": {
+            ".validate": "(data.exists() && newData.val() === data.val()) || ((!data.exists() || auth.token.email === 'admin@rede2b.app') && newData.isString() && newData.val().length === 16)"
+          },
+          "conferente": {
+            ".validate": "(data.exists() && newData.val() === data.val()) || ((!data.exists() || auth.token.email === 'admin@rede2b.app') && newData.isString() && newData.val().length <= 60)"
+          },
+          "por": {
+            ".validate": "(data.exists() && newData.val() === data.val()) || ((!data.exists() || auth.token.email === 'admin@rede2b.app') && newData.val() === auth.token.email)"
+          },
+          "$outro": {
+            ".validate": false
+          }
         }
       }
     },

@@ -48,8 +48,8 @@ function cartao(f, i) {
     };
     const linhas = prods.map(p => {
         const v = reg.valores?.[p] || {};
-        const fin = n(v.inicial) + n(v.descarga) - n(v.vendido), dif = n(v.regua) - fin;
-        return `<tr><td><b>${rotulosProdutos[p]}</b><small>${unidade(p)}</small></td>${cel(p, 'inicial')}${cel(p, 'descarga')}${cel(p, 'vendido')}
+        const fin = n(v.inicial) + n(v.descarga) - n(v.vendido) - n(v.saida), dif = n(v.regua) - fin;
+        return `<tr data-saida-p="${p}" data-saida="${n(v.saida)}"><td><b>${rotulosProdutos[p]}</b><small>${unidade(p)}</small>${n(v.saida) ? `<small class="saida-emp">− ${num(n(v.saida))} saiu por empréstimo</small>` : ''}</td>${cel(p, 'inicial')}${cel(p, 'descarga')}${cel(p, 'vendido')}
             <td class="fe-calc" data-fin="${p}">${num(fin)}</td>${cel(p, 'regua')}<td class="fe-calc ${dif < 0 ? 'negativo' : dif > 0 ? 'positivo' : ''}" data-dif="${p}">${num(dif)}</td></tr>`;
     }).join('');
     return `<article class="fech-card ${ed ? 'editando' : ''}">
@@ -79,7 +79,7 @@ document.addEventListener('input', (e) => {
     const el = e.target.closest('[data-fe]');
     if (!el) return;
     const p = el.dataset.fe, card = el.closest('.fech-card'), val = (c) => n(card.querySelector(`[data-fe="${p}"][data-campo="${c}"]`)?.value);
-    const fin = val('inicial') + val('descarga') - val('vendido'), dif = val('regua') - fin;
+    const fin = val('inicial') + val('descarga') - val('vendido') - n(el.closest('tr')?.dataset.saida), dif = val('regua') - fin;
     card.querySelector(`[data-fin="${p}"]`).textContent = num(fin);
     const d = card.querySelector(`[data-dif="${p}"]`); d.textContent = num(dif); d.className = 'fe-calc ' + (dif < 0 ? 'negativo' : dif > 0 ? 'positivo' : '');
 });
@@ -112,6 +112,8 @@ async function clique(e) {
         card.querySelectorAll('[data-fe]').forEach(i => { (valores[i.dataset.fe] ||= {})[i.dataset.campo] = i.value.trim(); });
         // produtos totalmente vazios ficam de fora
         Object.keys(valores).forEach(p => { if (Object.values(valores[p]).every(v => v === '')) delete valores[p]; });
+        // a saída por empréstimo não é digitada aqui: continua a do fechamento
+        Object.keys(valores).forEach(p => { const sai = f.reg.valores?.[p]?.saida; if (temValor(sai)) valores[p].saida = sai; });
         const mudou = Object.entries(valores).filter(([p, v]) => ['inicial', 'descarga', 'vendido', 'regua'].some(c => String(f.reg.valores?.[p]?.[c] ?? '') !== v[c])).map(([p]) => rotulosProdutos[p]);
         if (!mudou.length) return aviso('Nada foi alterado.', 'erro');
         await comEspera(b, async () => {

@@ -15,6 +15,7 @@ const hora = (ts) => new Date(Number(ts)).toLocaleString('pt-BR', { day: '2-digi
 const nomePosto = (s) => String(s || '').toUpperCase().trim().replace(/^POSTO\s+/, '');
 const mesmoPosto = (a, b) => nomePosto(a) === nomePosto(b);
 const diaDe = (ms) => diaDasVendasPelaHora(new Date(Number(ms)));
+const msLocal = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; };
 // "2026-11-14T10:30" → dia das vendas (até 04:00 conta no dia anterior)
 const diaDaDataHora = (s) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(s || '');
@@ -112,9 +113,13 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
         const sai = mesmoPosto(e.origem, posto), entra = mesmoPosto(e.destino, posto);
         if (!sai && !entra) return;
         const s = sai ? -1 : 1, vol = n(e.volume);
-        if (e.data >= isoIni && e.data <= isoFim) {
-            D(p, e.data).emp += s * vol;
-            if (s < 0) R[p].empSaida += vol; else { R[p].empEntrada += vol; R[p].empItens.push({ dia: e.data, litros: vol, texto: `empréstimo do ${e.origem}` }); }
+        // dia em que saiu de um posto e em que chegou no outro (empréstimos novos); antigos: a data do empréstimo.
+        // Empréstimo novo ainda não confirmado no posto que recebe: ainda não entrou no tanque dele.
+        const diaEmp = sai ? (e.saida?.data ? diaDe(msLocal(e.saida.data)) : e.data)
+            : (e.chegada?.data ? diaDe(msLocal(e.chegada.data)) : (e.v === 2 ? null : e.data));
+        if (diaEmp && diaEmp >= isoIni && diaEmp <= isoFim) {
+            D(p, diaEmp).emp += s * vol;
+            if (s < 0) R[p].empSaida += vol; else { R[p].empEntrada += vol; R[p].empItens.push({ dia: diaEmp, litros: vol, texto: `empréstimo do ${e.origem}` }); }
         }
         let comData = 0;
         Object.entries(e.devolucoes || {}).forEach(([ts, l]) => {
