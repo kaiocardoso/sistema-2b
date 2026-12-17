@@ -51,6 +51,8 @@ function precosDosItens(itens) {
         if (!i.produto || !(i.litros > 0) || !(i.vProd > 0)) return;
         const x = r[i.produto] || (r[i.produto] = { litros: 0, vProd: 0 });
         x.litros += i.litros; x.vProd = Math.round((x.vProd + i.vProd) * 100) / 100;
+        // produto aditivado (ex.: "Shell V-Power Diesel S-10 Aditivado"): entra no ajuste do comparativo
+        if (/ADITIV|V-?POWER/i.test(i.descricao || '')) x.aditivado = true;
     });
     return r;
 }

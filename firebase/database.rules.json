@@ -521,6 +521,9 @@
             },
             "$outro": {
               ".validate": false
+            },
+            "aditivado": {
+              ".validate": "newData.isBoolean()"
             }
           }
         },
@@ -582,6 +585,43 @@
         "$outro": {
           ".validate": false
         }
+      }
+    },
+    "postos_2b_compras_regras": {
+      ".read": "auth != null && auth.token.email != null && (auth.token.email === 'admin@rede2b.app' || root.child('perfis').child(auth.token.email.toLowerCase().replace('.', ',')).child('conector').val() === true)",
+      ".write": "auth != null && auth.token.email != null && auth.token.email === 'admin@rede2b.app'",
+      ".validate": "newData.hasChildren(['centavosDia','dias','aditivo','em','por'])",
+      "centavosDia": {
+        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+      },
+      "dias": {
+        ".validate": "newData.hasChildren()",
+        "$d": {
+          ".validate": "$d.length === 1 && newData.isNumber() && newData.val() >= 0 && newData.val() <= 30"
+        }
+      },
+      "aditivo": {
+        "diesel": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+        },
+        "gasolina": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+        },
+        "etanol": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+        },
+        "$outro": {
+          ".validate": false
+        }
+      },
+      "em": {
+        ".validate": "newData.val() === now"
+      },
+      "por": {
+        ".validate": "newData.val() === auth.token.email"
+      },
+      "$outro": {
+        ".validate": false
       }
     }
   }

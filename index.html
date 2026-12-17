@@ -734,6 +734,39 @@
                 </div></div>
             </section>
 
+            <section data-aba="compras" class="secao tom-amarelo entrar" style="--i:3" data-secao="gestor-compras-regras">
+                <button type="button" class="secao-cabeca">
+                    <span class="secao-icone"><i data-icone="lapis"></i></span>
+                    <span class="secao-titulos"><strong>Regras do comparativo</strong><small>Desconto do prazo de pagamento e do aditivo no preço da Shell</small></span>
+                    <span id="rg-resumo" class="chip chip-cinza secao-resumo"></span>
+                    <i data-icone="seta" class="secao-seta"></i>
+                </button>
+                <div class="secao-corpo"><div class="secao-interno">
+                    <p class="dica">A nota da Shell vem a prazo e com produto aditivado. Para comparar com a bandeira branca (produto comum, à vista), o sistema tira do preço da nota o custo do prazo e o acréscimo do aditivo. O aditivado é reconhecido pela descrição do produto no XML ("Shell V-Power … Aditivado").</p>
+                    <form id="form-regras" class="pilha">
+                        <div class="grade-2"><div><label class="rotulo" for="rg-centavos">Custo do prazo (centavos por litro, por dia)</label><input id="rg-centavos" type="text" inputmode="decimal" class="campo" placeholder="0,5"></div></div>
+                        <h4 class="rotulo-lista">Dias de prazo conforme o dia da compra <small>o pagamento cai num dia útil</small></h4>
+                        <div class="grade-dias">
+                                <div><label class="rotulo" for="rg-dia-0">Domingo</label><input id="rg-dia-0" type="number" min="0" max="30" step="1" inputmode="numeric" class="campo"></div>
+                                <div><label class="rotulo" for="rg-dia-1">Segunda</label><input id="rg-dia-1" type="number" min="0" max="30" step="1" inputmode="numeric" class="campo"></div>
+                                <div><label class="rotulo" for="rg-dia-2">Terça</label><input id="rg-dia-2" type="number" min="0" max="30" step="1" inputmode="numeric" class="campo"></div>
+                                <div><label class="rotulo" for="rg-dia-3">Quarta</label><input id="rg-dia-3" type="number" min="0" max="30" step="1" inputmode="numeric" class="campo"></div>
+                                <div><label class="rotulo" for="rg-dia-4">Quinta</label><input id="rg-dia-4" type="number" min="0" max="30" step="1" inputmode="numeric" class="campo"></div>
+                                <div><label class="rotulo" for="rg-dia-5">Sexta</label><input id="rg-dia-5" type="number" min="0" max="30" step="1" inputmode="numeric" class="campo"></div>
+                                <div><label class="rotulo" for="rg-dia-6">Sábado</label><input id="rg-dia-6" type="number" min="0" max="30" step="1" inputmode="numeric" class="campo"></div>
+                        </div>
+                        <h4 class="rotulo-lista">Acréscimo do aditivo <small>centavos por litro descontados quando o produto da nota é aditivado</small></h4>
+                        <div class="grade-dias">
+                            <div><label class="rotulo" for="rg-diesel">Diesel</label><input id="rg-diesel" type="text" inputmode="decimal" class="campo"></div>
+                            <div><label class="rotulo" for="rg-gasolina">Gasolina</label><input id="rg-gasolina" type="text" inputmode="decimal" class="campo"></div>
+                            <div><label class="rotulo" for="rg-etanol">Etanol</label><input id="rg-etanol" type="text" inputmode="decimal" class="campo"></div>
+                        </div>
+                        <small class="dica" id="rg-exemplo"></small>
+                        <button type="submit" class="botao botao-primario"><i data-icone="check"></i> Salvar regras</button>
+                    </form>
+                </div></div>
+            </section>
+
             <section data-aba="compras" class="secao tom-verde entrar" style="--i:2" data-secao="gestor-compras-precos">
                 <button type="button" class="secao-cabeca">
                     <span class="secao-icone"><i data-icone="grafico"></i></span>

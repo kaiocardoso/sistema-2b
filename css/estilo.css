@@ -1161,3 +1161,5 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .modulo-tag { display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 800; color: var(--texto-2); }
 .frentista-modulos { margin-top: 8px; }
 #certificado-impressao .cert-cursos { font-size: 10pt; color: #555; margin: -4px 0 6px; }
+.grade-dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.compra-ajuste { display: block; font-size: .68rem; color: var(--texto-2); font-weight: 600; white-space: normal; }
