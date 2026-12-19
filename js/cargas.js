@@ -161,7 +161,7 @@ export async function carregarCargasGestor() {
     for (const posto of estado.postos) { try { await sincronizarDescargasCaixa(posto, cache[posto] || []); } catch (e) { console.warn('Sincronizar descargas', posto, e); } }
 }
 
-window.addEventListener('postos2b:filtro', () => { if (todasGestor.length) desenharListasGestor(); });
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('postos2b:filtro', () => { if (todasGestor.length) desenharListasGestor(); });   // o conector (servidor) não tem window
 function desenharListasGestor() {
     const termo = ($('cargas-busca')?.value || '').trim();
     const lista = todasGestor.filter(c => postoVisivel(c.posto) && casaBusca(c, termo));
