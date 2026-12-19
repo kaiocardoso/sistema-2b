@@ -1,6 +1,6 @@
 // Relatório de vendas: mês fechado, 7 ou 15 dias. Exporta para Excel (CSV) ou PDF (impressão).
 import { rotulosProdutos, unidade } from "./config.js";
-import { estado, registrarLog } from "./dados.js";
+import { estado, registrarLog, postosVisiveis } from "./dados.js";
 import { vendasDoPeriodo } from "./vendas.js";
 import { esc, num, hojeISO, somarDias, dataBR, diaDaSemana, aviso, comEspera } from "./util.js";
 
@@ -35,7 +35,7 @@ const diasEntre = (ini, fim) => { const r = []; for (let d = ini; d <= fim; d = 
 
 async function montarDados(valorPeriodo, postoEscolhido) {
     const { inicio, fim, titulo } = intervalo(valorPeriodo);
-    const postos = postoEscolhido === 'todos' ? estado.postos : [postoEscolhido];
+    const postos = postoEscolhido === 'todos' ? postosVisiveis() : [postoEscolhido];
     const porDia = await vendasDoPeriodo(inicio, fim, postos);
     const dias = diasEntre(inicio, fim);
     const totalPosto = {}, produtosPosto = {}, qtdPosto = {}, produtos = {};
@@ -121,8 +121,8 @@ export function abrirRelatorio() {
             <h3>Relatório de vendas</h3>
             <div><label class="rotulo" for="rel-periodo">Período</label>
                 <select id="rel-periodo" class="campo">${opcoesPeriodo().map(o => `<option value="${o.valor}" ${o.valor.startsWith('mes:') && o.texto.includes('atual') ? 'selected' : ''}>${o.texto}</option>`).join('')}</select></div>
-            ${gestor && estado.postos.length > 1 ? `<div><label class="rotulo" for="rel-posto">Postos</label>
-                <select id="rel-posto" class="campo"><option value="todos">Todos os ${estado.postos.length} postos</option>${estado.postos.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>` : ''}
+            ${gestor && postosVisiveis().length > 1 ? `<div><label class="rotulo" for="rel-posto">Postos</label>
+                <select id="rel-posto" class="campo"><option value="todos">Todos os ${postosVisiveis().length} postos${postosVisiveis().length < estado.postos.length ? ' do filtro' : ''}</option>${postosVisiveis().map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>` : ''}
             <p class="texto-suave" id="rel-datas"></p>
             <div class="rel-botoes">
                 <button type="button" class="botao botao-sucesso" data-rel="excel">Baixar planilha (Excel)</button>

@@ -52,6 +52,20 @@ export function escutarDados() {
     });
 }
 
+// ---------- Filtro de postos do painel (guardado no aparelho) ----------
+const CHAVE_FILTRO = 'postos2b:filtro-postos';
+export function filtroPostos() { try { return JSON.parse(localStorage.getItem(CHAVE_FILTRO) || '[]') || []; } catch (e) { return []; } }
+// postos que o painel mostra: os escolhidos no filtro, ou todos quando nada foi escolhido
+export function postosVisiveis() {
+    const f = filtroPostos(), v = (estado.postos || []).filter(p => f.includes(p));
+    return v.length ? v : (estado.postos || []);
+}
+export const postoVisivel = (p) => postosVisiveis().includes(p);
+export function definirFiltroPostos(lista) {
+    try { localStorage.setItem(CHAVE_FILTRO, JSON.stringify(lista || [])); } catch (e) { /* sem armazenamento */ }
+    window.dispatchEvent(new CustomEvent('postos2b:filtro'));
+}
+
 // Sem a escuta em tempo real (ex.: conector do Claude), lê os empréstimos uma vez antes de calcular
 export async function garantirEmprestimos() {
     if (estado.emprestimosAoVivo) return;

@@ -2,7 +2,7 @@
 // Administrador lança (XML da NF-e/CT-e ou manual) → aparece "A caminho" para o posto
 // → gerente marca como recebida (data, responsável, régua antes/depois, lacres, observação).
 import { configPostos, rotulosProdutos, TOLERANCIA_ESTOQUE, unidade, diaDasVendasPelaHora } from "./config.js";
-import { estado, cargaGravada, lancarCarga, registrarDescarga, estornarRecebimento, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa } from "./dados.js";
+import { estado, cargaGravada, lancarCarga, registrarDescarga, estornarRecebimento, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa, postoVisivel } from "./dados.js";
 import { lerXML, numeroDaChave } from "./xml-cargas.js";
 import { salvarPrecosNota } from "./compras.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
@@ -158,9 +158,10 @@ export async function carregarCargasGestor() {
     for (const posto of estado.postos) { try { await sincronizarDescargasCaixa(posto, cache[posto] || []); } catch (e) { console.warn('Sincronizar descargas', posto, e); } }
 }
 
+window.addEventListener('postos2b:filtro', () => { if (todasGestor.length) desenharListasGestor(); });
 function desenharListasGestor() {
     const termo = ($('cargas-busca')?.value || '').trim();
-    const lista = todasGestor.filter(c => casaBusca(c, termo));
+    const lista = todasGestor.filter(c => postoVisivel(c.posto) && casaBusca(c, termo));
     const caminho = lista.filter(c => c.status === 'a_caminho' || c.status === 'parcial').sort(porEmissao);
     const todasRecebidas = lista.filter(c => c.status === 'recebida').sort(porRecebimento);
     const recebidas = todasRecebidas.slice(0, limiteRecebidas);

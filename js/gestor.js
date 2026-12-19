@@ -1,7 +1,7 @@
 // Painel do gestor
 import { rotulosProdutos, slugPostos, unidade } from "./config.js";
 import { iniciarTreinoGestor } from "./treino-adm.js";
-import { estado, escutarDados, escutarEmprestimos } from "./dados.js";
+import { estado, escutarDados, escutarEmprestimos, postosVisiveis, postoVisivel, filtroPostos, definirFiltroPostos } from "./dados.js";
 import { cardPosto, tanquesBaixos } from "./cards.js";
 import { montarFormEmprestimo, desenharEmprestimosGestor } from "./emprestimos.js";
 import { $, esc, num, hojeISO, somarDias, dataBR, diaDaSemana, contarAte } from "./util.js";
@@ -30,14 +30,23 @@ export function abrirGestor() {
         `<div class="posto-espaco entrar" style="--i:${i}" id="espaco-${slugPostos[p] || i}"></div>`).join('');
     const desenharPosto = (p) => {
         const el = $(`espaco-${slugPostos[p]}`);
-        if (el) el.innerHTML = cardPosto(p, estado.dados[p]);
-        const baixos = estado.postos.reduce((s, q) => s + tanquesBaixos(q, estado.dados[q]), 0);
+        if (el) { el.innerHTML = cardPosto(p, estado.dados[p]); el.classList.toggle('oculto', !postoVisivel(p)); }
+        const vis = postosVisiveis();
+        const baixos = vis.reduce((s, q) => s + tanquesBaixos(q, estado.dados[q]), 0);
         const alerta = $('gestor-alerta');
-        alerta.innerHTML = baixos ? `${icone('alerta')} ${baixos} tanque${baixos > 1 ? 's' : ''} baixo${baixos > 1 ? 's' : ''}` : `${estado.postos.length} postos`;
+        alerta.innerHTML = baixos ? `${icone('alerta')} ${baixos} tanque${baixos > 1 ? 's' : ''} baixo${baixos > 1 ? 's' : ''}` : `${vis.length} posto${vis.length > 1 ? 's' : ''}`;
         alerta.className = `chip secao-resumo ${baixos ? 'chip-vermelho' : 'chip-cinza'}`;
     };
     estado.postos.forEach(desenharPosto);
     estado.aoMudarDados = desenharPosto;
+    montarFiltroPostos(() => {
+        estado.postos.forEach(desenharPosto);
+        desenharEmprestimosGestor();
+        atualizarVendasHoje();
+        carregarAfericoesGestor();
+        carregarManutencaoGestor();
+        if (evolucaoCarregada) carregarEvolucaoGestor();
+    });
     estado.aoMudarEmprestimos = desenharEmprestimosGestor;
     desenharEmprestimosGestor();
     escutarDados();
@@ -52,6 +61,33 @@ export function abrirGestor() {
 }
 
 const nomeBonito = (n) => String(n).toLowerCase().replace(/(^|\s)\S/g, l => l.toUpperCase());
+
+// ---------- Filtro de postos (vale para todas as abas) ----------
+const nomeCurto = (p) => nomeBonito(p.replace(/^POSTO /, ''));
+function montarFiltroPostos(redesenhar) {
+    const barra = $('filtro-postos');
+    if (!barra) return;
+    if (estado.postos.length < 2) { barra.classList.add('oculto'); return; }
+    barra.classList.remove('oculto');
+    const desenhar = () => {
+        const f = filtroPostos().filter(p => estado.postos.includes(p));
+        barra.innerHTML = `<span class="filtro-rotulo">${icone('filtro')} Postos</span>
+            <button type="button" class="filtro-chip ${f.length ? '' : 'ativo'}" data-filtro="">Todos</button>
+            ${estado.postos.map(p => `<button type="button" class="filtro-chip ${f.includes(p) ? 'ativo' : ''}" data-filtro="${esc(p)}" aria-pressed="${f.includes(p)}">${esc(nomeCurto(p))}</button>`).join('')}`;
+    };
+    desenhar();
+    barra.onclick = (e) => {
+        const b = e.target.closest('[data-filtro]'); if (!b) return;
+        const p = b.dataset.filtro;
+        let f = filtroPostos().filter(x => estado.postos.includes(x));
+        if (!p) f = [];
+        else f = f.includes(p) ? f.filter(x => x !== p) : [...f, p];
+        if (f.length === estado.postos.length) f = [];
+        definirFiltroPostos(f);
+        desenhar();
+    };
+    window.addEventListener('postos2b:filtro', redesenhar);
+}
 
 // ---------- Abas do painel ----------
 let evolucaoCarregada = false;
@@ -113,8 +149,8 @@ async function desenharDia(iso) {
     const nomeDia = ehHoje ? 'hoje' : `${diaDaSemana(iso)} ${dataBR(iso)}`;
     $('gestor-total-resumo').textContent = dia.total ? `${num(dia.total)} L ${ehHoje ? 'hoje' : 'em ' + diaCurto(iso)}` : (ehHoje ? 'Sem vendas ainda' : 'Sem vendas');
 
-    const comVenda = estado.postos.filter(p => dia.postos[p]).map(p => ({ posto: p, ...dia.postos[p] }));
-    const semVenda = estado.postos.filter(p => !dia.postos[p]);
+    const comVenda = postosVisiveis().filter(p => dia.postos[p]).map(p => ({ posto: p, ...dia.postos[p] }));
+    const semVenda = postosVisiveis().filter(p => !dia.postos[p]);
 
     if (!comVenda.length) {
         geral.innerHTML = `<div class="vazio-lista">${ehHoje ? 'As vendas do dia aparecem aqui assim que as pistas enviarem os fechamentos de turno.' : `Nenhum fechamento com vendas de ${dataBR(iso)}.`}</div>`;

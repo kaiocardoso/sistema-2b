@@ -1,6 +1,6 @@
 // Aferições semanais dos bicos (gerente registra; gestores acompanham)
 import { bicosPostos, AFERICAO_VOLUME_L, AFERICAO_TOLERANCIA_ML, AFERICAO_PRAZO_DIAS } from "./config.js";
-import { estado, salvarAfericao, buscarAfericoes, registrarLog } from "./dados.js";
+import { estado, salvarAfericao, buscarAfericoes, registrarLog, postosVisiveis } from "./dados.js";
 import { $, esc, num, hojeISO, dataBR, aviso, comEspera, confirmar } from "./util.js";
 import { icone } from "./icones.js";
 
@@ -125,7 +125,7 @@ export async function carregarAfericoesGestor() {
     caixa.innerHTML = '<div class="esqueleto"></div><div class="esqueleto"></div>';
     const linhas = [];
     let alertas = 0, foraTotal = 0, atrasados = 0;
-    for (const posto of estado.postos) {
+    for (const posto of postosVisiveis()) {
         let afs = [];
         try { afs = await buscarAfericoes(posto, 5); } catch (e) { console.error(e); }
         const ultima = afs[0];

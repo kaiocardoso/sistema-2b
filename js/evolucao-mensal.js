@@ -1,7 +1,7 @@
 // Evolução do estoque MÊS A MÊS: estoque inicial, entradas, vendas e estoque final de cada mês, lado a lado.
 // Resumido (rede inteira por produto + diferença por posto) ou detalhado (cada posto, cada produto).
 import { rotulosProdutos, TOLERANCIA_ESTOQUE } from "./config.js";
-import { estado } from "./dados.js";
+import { estado, postosVisiveis } from "./dados.js";
 import { calcularEvolucao, mesesEvolucao } from "./evolucao.js";
 import { esc, num, dataBR, aviso, comEspera, hojeISO } from "./util.js";
 import { icone } from "./icones.js";
@@ -277,7 +277,7 @@ export function abrirEvolucaoMensal() {
         <div class="mm-filtros">
             <div><span class="rotulo">Meses</span><div class="mm-meses">${meses.map(m => `<label class="caixa-marcar"><input type="checkbox" data-mes="${m.valor}" checked> ${esc(m.titulo)}</label>`).join('')}</div></div>
             <div class="grade-2">
-                <div><label class="rotulo" for="mm-posto">Postos</label><select id="mm-posto" class="campo">${estado.postos.length > 1 ? `<option value="todos">Todos os ${estado.postos.length} postos</option>` : ''}${estado.postos.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>
+                <div><label class="rotulo" for="mm-posto">Postos</label><select id="mm-posto" class="campo">${postosVisiveis().length > 1 ? `<option value="todos">Todos os ${postosVisiveis().length} postos${postosVisiveis().length < estado.postos.length ? ' do filtro' : ''}</option>` : ''}${postosVisiveis().map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>
                 <div><span class="rotulo">Tipo</span><div class="mm-tipo">
                     <label class="caixa-marcar"><input type="radio" name="mm-tipo" value="resumido" checked> Resumido</label>
                     <label class="caixa-marcar"><input type="radio" name="mm-tipo" value="detalhado"> Detalhado</label></div></div>
@@ -297,7 +297,7 @@ export function abrirEvolucaoMensal() {
     const escolha = () => {
         const ms = meses.filter(m => fundo.querySelector(`[data-mes="${m.valor}"]`).checked);
         const v = fundo.querySelector('#mm-posto').value;
-        return { meses: ms, postos: v === 'todos' ? estado.postos : [v], detalhado: fundo.querySelector('[name="mm-tipo"]:checked').value === 'detalhado' };
+        return { meses: ms, postos: v === 'todos' ? postosVisiveis() : [v], detalhado: fundo.querySelector('[name="mm-tipo"]:checked').value === 'detalhado' };
     };
     fundo.addEventListener('click', async (e) => {
         if (e.target === fundo || e.target.closest('[data-mm="fechar"]')) return fechar();

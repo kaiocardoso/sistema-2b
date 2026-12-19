@@ -1163,3 +1163,8 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 #certificado-impressao .cert-cursos { font-size: 10pt; color: #555; margin: -4px 0 6px; }
 .grade-dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .compra-ajuste { display: block; font-size: .68rem; color: var(--texto-2); font-weight: 600; white-space: normal; }
+.filtro-postos { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; }
+.filtro-rotulo { display: inline-flex; gap: 4px; align-items: center; font-size: .78rem; font-weight: 800; color: var(--texto-2); margin-right: 4px; }
+.filtro-rotulo svg { width: 15px; height: 15px; }
+.filtro-chip { border: 1.5px solid var(--borda, #ddd); background: #fff; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .8rem; font-weight: 800; color: var(--texto); cursor: pointer; }
+.filtro-chip.ativo { background: var(--vermelho, #EC3237); border-color: var(--vermelho, #EC3237); color: #fff; }

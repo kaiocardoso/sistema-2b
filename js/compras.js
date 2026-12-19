@@ -2,7 +2,7 @@
 // Diferença por litro até LIMITE_DIF_LITRO é aceitável; acima disso fica em vermelho.
 import { db, ref, get, set, update, serverTimestamp, auth, CAMINHO } from "./firebase.js";
 import { configPostos, rotulosProdutos } from "./config.js";
-import { estado, buscarCargas, registrarLog } from "./dados.js";
+import { estado, buscarCargas, registrarLog, postosVisiveis } from "./dados.js";
 import { lerXML } from "./xml-cargas.js";
 import { $, esc, num, hojeISO, dataBR, aviso, comEspera, confirmar } from "./util.js";
 import { icone } from "./icones.js";
@@ -190,7 +190,9 @@ export function iniciarCompras() {
     if (!iniciado) {
         iniciado = true;
         $('compras-mes').innerHTML = mesesOpcoes().map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
-        $('compras-posto').innerHTML = `<option value="">Todos os postos</option>` + Object.keys(configPostos).map(p => `<option>${esc(p)}</option>`).join('');
+        const opcoesPosto = () => { const v = $('compras-posto').value; $('compras-posto').innerHTML = `<option value="">Todos os postos${postosVisiveis().length < Object.keys(configPostos).length ? ' do filtro' : ''}</option>` + postosVisiveis().map(p => `<option>${esc(p)}</option>`).join(''); if (postosVisiveis().includes(v)) $('compras-posto').value = v; };
+        opcoesPosto();
+        window.addEventListener('postos2b:filtro', () => { opcoesPosto(); if (cargasCache) desenhar(); });
         $('compras-mes').onchange = $('compras-posto').onchange = $('compras-comparar').onchange = desenhar;
         $('bb-dist').onchange = () => { $('bb-nova').classList.toggle('oculto', $('bb-dist').value !== '__nova'); if ($('bb-dist').value === '__nova') $('bb-nova-nome').focus(); preencherFormPrecos(); };
         $('compras-atualizar').onclick = (e) => comEspera(e.currentTarget, async () => { await carregarBase(true); desenhar(); desenharPrecos(); });
@@ -352,7 +354,7 @@ async function criarDistribuidora(nome) {
 
 function desenhar() {
     const mes = $('compras-mes').value, posto = $('compras-posto').value, comparar = comparando();
-    const linhas = montarComparativo(cargasCache || [], compras, precosBB, mes, posto, comparar, regras);
+    const linhas = montarComparativo(cargasCache || [], compras, precosBB, mes, posto, comparar, regras).filter(l => posto || postosVisiveis().includes(l.posto));
     const res = resumoComparativo(linhas);
     ultimo = { linhas, res, mes, posto, comparar };
     $('compras-resumo').textContent = res.comparadas ? `${reais(res.dif)} (${centavos(res.difL)})` : `${linhas.length} compras`;

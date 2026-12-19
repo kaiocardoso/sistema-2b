@@ -1,12 +1,12 @@
 // Soma das vendas por dia (usada no painel do gestor)
 import { rotulosProdutos } from "./config.js";
-import { estado, buscarHistorico, analisarHistorico } from "./dados.js";
+import { estado, buscarHistorico, analisarHistorico, postosVisiveis } from "./dados.js";
 import { limitesDoDia, somarDias } from "./util.js";
 
 // Vendas de cada dia entre dois dias (inclusive), separadas por posto e por produto.
 // Busca até 2 dias depois do fim, porque fechamentos atrasados (depois da meia-noite)
 // ou corrigidos depois ainda pertencem ao dia certo.
-export async function vendasDoPeriodo(isoInicio, isoFim, postos = estado.postos) {
+export async function vendasDoPeriodo(isoInicio, isoFim, postos = postosVisiveis()) {
     const [inicio] = limitesDoDia(isoInicio);
     const [, fim] = limitesDoDia(somarDias(isoFim, 2));
     const porDia = {};

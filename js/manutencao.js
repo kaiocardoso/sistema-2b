@@ -1,6 +1,6 @@
 // Manutenção e ocorrências do posto (gerente registra; gerente e gestores atualizam a situação)
 import { bicosPostos } from "./config.js";
-import { estado, criarOcorrencia, atualizarOcorrencia, buscarOcorrencias, registrarLog } from "./dados.js";
+import { estado, criarOcorrencia, atualizarOcorrencia, buscarOcorrencias, registrarLog, postosVisiveis } from "./dados.js";
 import { $, esc, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
 import { icone } from "./icones.js";
 import { resumoAba } from "./afericoes.js";
@@ -90,7 +90,7 @@ async function carregarGerente() {
 export async function carregarManutencaoGestor() {
     $('gestor-oc-abertas').innerHTML = '<div class="esqueleto"></div><div class="esqueleto"></div>';
     const lista = [];
-    for (const posto of estado.postos) {
+    for (const posto of postosVisiveis()) {
         try { cache[posto] = await buscarOcorrencias(posto); cache[posto].forEach(o => lista.push({ posto, o })); }
         catch (e) { console.error(e); }
     }

@@ -1,6 +1,6 @@
 // Portal do Frentista: aba do administrador/gestor (andamento, anúncios, cursos e equipe) e seção do gerente
 import { slugPostos } from "./config.js";
-import { estado, registrarLog } from "./dados.js";
+import { estado, registrarLog, postosVisiveis, postoVisivel } from "./dados.js";
 import {
     buscarCursos, salvarCurso, excluirCurso, novoIdCurso, novoIdAula, aulasEmOrdem, andamento, idYoutube, capaYoutube,
     buscarFrentistas, cadastrarFrentista, redefinirSenha, editarFrentista, desligarFrentista, limparUsuario,
@@ -43,7 +43,9 @@ export function iniciarTreinoGestor() {
         desenharEquipeGestor();
         document.querySelector('[data-secao="gestor-treino-equipe"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
-    $('treino-posto').innerHTML = '<option value="">Todos os postos</option>' + estado.postos.map(p => `<option>${esc(p)}</option>`).join('');
+    const opcoesPosto = () => { const v = $('treino-posto').value; $('treino-posto').innerHTML = '<option value="">Todos os postos</option>' + postosVisiveis().map(p => `<option>${esc(p)}</option>`).join(''); if (postoVisivel(v)) $('treino-posto').value = v; };
+    opcoesPosto();
+    window.addEventListener('postos2b:filtro', () => { opcoesPosto(); if (equipe.length || cursos.length) { desenharPainel(); desenharEquipeGestor(); } });
     $('treino-posto').onchange = desenharEquipeGestor;
     $('treino-desligados').onchange = desenharEquipeGestor;
     $('treino-atualizar').onclick = (e) => comEspera(e.currentTarget, carregarTreinoGestor);
@@ -86,7 +88,7 @@ const publicadosAgora = () => cursos.filter(c => c.ativo !== false && aulasEmOrd
 function desenharPainel() {
     const pub = publicadosAgora();
     const ativos = equipe.filter(f => f.ativo !== false);
-    const postos = estado.postos.filter(p => ativos.some(f => f.posto === p));
+    const postos = postosVisiveis().filter(p => ativos.some(f => f.posto === p));
     const conta = (lista) => {
         let feitos = 0, meio = 0;
         lista.forEach(f => pub.forEach(c => { const a = andamento(c, progresso[f.usuario], provas[f.usuario]); if (a.completo) feitos++; else meio += a.pct; }));

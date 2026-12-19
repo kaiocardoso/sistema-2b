@@ -1,6 +1,6 @@
 // Fechamentos de turno de cada posto, para o administrador ver e corrigir.
 import { configPostos, rotulosProdutos, getProdutosPermitidos, unidade } from "./config.js";
-import { estado, buscarHistorico, analisarHistorico, anularLancamento, corrigirFechamentoAdmin, registrarLog } from "./dados.js";
+import { estado, buscarHistorico, analisarHistorico, anularLancamento, corrigirFechamentoAdmin, registrarLog, postosVisiveis } from "./dados.js";
 import { $, esc, num, temValor, hojeISO, somarDias, dataBR, diaDaSemana, limitesDoDia, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
 import { icone } from "./icones.js";
 
@@ -11,7 +11,9 @@ let lista = [], posto = '', dia = '', editando = null;
 export function iniciarFechamentosAdm() {
     if (estado.perfil?.papel !== 'admin') return;
     $('secao-fechamentos').classList.remove('oculto');
-    $('fech-posto').innerHTML = Object.keys(configPostos).map(p => `<option>${esc(p)}</option>`).join('');
+    const opcoes = () => { const v = $('fech-posto').value; $('fech-posto').innerHTML = postosVisiveis().map(p => `<option>${esc(p)}</option>`).join(''); if (postosVisiveis().includes(v)) $('fech-posto').value = v; };
+    opcoes();
+    window.addEventListener('postos2b:filtro', () => { const antes = $('fech-posto').value; opcoes(); if ($('fech-posto').value !== antes) carregar(); });
     $('fech-dia').value = hojeISO();
     $('fech-posto').onchange = carregar;
     $('fech-dia').onchange = carregar;

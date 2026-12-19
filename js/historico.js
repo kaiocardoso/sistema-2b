@@ -1,11 +1,11 @@
 // Janela do histórico (LMC e auditoria)
 import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade } from "./config.js";
-import { estado, buscarHistorico, analisarHistorico, anularLancamento, registrarLog } from "./dados.js";
+import { estado, buscarHistorico, analisarHistorico, anularLancamento, registrarLog, postosVisiveis } from "./dados.js";
 import { $, esc, num, temValor, hojeISO, limitesDoDia, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
 
 export function abrirHistorico(soMeuPosto) {
     const select = $('historico-posto');
-    const postos = soMeuPosto ? [estado.postoAtivo] : estado.postos;
+    const postos = soMeuPosto ? [estado.postoAtivo] : postosVisiveis();
     select.innerHTML = postos.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
     select.disabled = soMeuPosto;
     const data = $('historico-data');

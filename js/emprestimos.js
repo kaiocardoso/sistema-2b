@@ -1,6 +1,6 @@
 // Empréstimos de combustível entre postos (gestor e gerente)
 import { configPostos, produtosEmprestimo } from "./config.js";
-import { estado, criarEmprestimo, confirmarChegada, aReceber, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
+import { estado, postoVisivel, criarEmprestimo, confirmarChegada, aReceber, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirCampos, agoraLocal } from "./util.js";
 import { icone } from "./icones.js";
 
@@ -112,7 +112,7 @@ const resumo = (el, n) => { el.textContent = n ? `${n} pendente${n > 1 ? 's' : '
 export function desenharEmprestimosGestor() {
     const pend = [], pagos = [];
     const animar = !jaDesenhou.has('gestor');
-    const ids = idsOrdenados();
+    const ids = idsOrdenados().filter(id => postoVisivel(estado.emprestimos[id].origem) || postoVisivel(estado.emprestimos[id].destino));
     ids.forEach(id => {
         const emp = estado.emprestimos[id];
         if ((emp.status || 'pendente') === 'pendente') pend.push(cartaoEmprestimo(id, emp, botoesPendente(id, true), pend.length, animar));

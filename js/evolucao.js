@@ -1,7 +1,7 @@
 // Evolução do estoque: estoque inicial + notas recebidas ± empréstimos − vendas = estoque esperado,
 // comparado com a régua dos fechamentos. Começa em INICIO_EVOLUCAO (quando todos os postos já usavam o sistema).
 import { configPostos, rotulosProdutos, getProdutosPermitidos, INICIO_EVOLUCAO, inicioEvolucao, TOLERANCIA_ESTOQUE, diaDasVendasPelaHora, unidade, ehManual } from "./config.js";
-import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico, registrarDescarga, garantirEmprestimos } from "./dados.js";
+import { estado, buscarHistorico, analisarHistorico, buscarCargas, editarCarga, registrarLog, ajustesDoHistorico, registrarDescarga, garantirEmprestimos, postosVisiveis } from "./dados.js";
 import { novoRascunhoCarga, recebidoPorProduto } from "./cargas.js";
 import { produtoPelaDescricao } from "./xml-cargas.js";
 import { auth, serverTimestamp } from "./firebase.js";
@@ -466,7 +466,7 @@ export async function carregarEvolucaoGestor() {
     const { ini, fim } = periodo(mesEscolhido);
     el.innerHTML = '<div class="esqueleto"></div><div class="esqueleto"></div>';
     const linhas = [];
-    for (const posto of estado.postos) {
+    for (const posto of postosVisiveis()) {
         try {
             const ev = await calcularEvolucao(posto, ini, fim);
             const prods = ev.produtos.filter(p => ev.R[p].diferenca !== null);
@@ -563,8 +563,8 @@ export function abrirRelatorioEvolucao(postoFixo = null) {
             <h3>Relatório da evolução do estoque</h3>
             <div><label class="rotulo" for="relevo-mes">Mês</label>
                 <select id="relevo-mes" class="campo">${mesesEvolucao().map(m => `<option value="${m.valor}" ${m.valor === mesEscolhido ? 'selected' : ''}>${m.titulo}</option>`).join('')}</select></div>
-            ${!postoFixo && estado.postos.length > 1 ? `<div><label class="rotulo" for="relevo-posto">Postos</label>
-                <select id="relevo-posto" class="campo"><option value="todos">Todos os ${estado.postos.length} postos</option>${estado.postos.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>` : ''}
+            ${!postoFixo && postosVisiveis().length > 1 ? `<div><label class="rotulo" for="relevo-posto">Postos</label>
+                <select id="relevo-posto" class="campo"><option value="todos">Todos os ${postosVisiveis().length} postos${postosVisiveis().length < estado.postos.length ? ' do filtro' : ''}</option>${postosVisiveis().map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</select></div>` : ''}
             <div class="rel-botoes">
                 <button type="button" class="botao botao-primario" data-relevo="pdf">Imprimir / salvar PDF</button>
                 <button type="button" class="botao botao-sucesso" data-relevo="copiar">Copiar texto (WhatsApp ou análise)</button>
@@ -579,7 +579,7 @@ export function abrirRelatorioEvolucao(postoFixo = null) {
         const botao = e.target.closest('[data-relevo="pdf"], [data-relevo="copiar"]');
         if (!botao) return;
         const escolha = postoFixo || fundo.querySelector('#relevo-posto')?.value || 'todos';
-        const postos = escolha === 'todos' ? estado.postos : [escolha];
+        const postos = escolha === 'todos' ? postosVisiveis() : [escolha];
         await comEspera(botao, async () => {
             try {
                 const lista = await calcularVarios(postos, fundo.querySelector('#relevo-mes').value);

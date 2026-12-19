@@ -1,6 +1,7 @@
 // Ícones simples (desenhados em linha) usados nas telas
 const caminhos = {
     seta: '<path d="m6 9 6 6 6-6"/>',
+    filtro: '<path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/>',
     bomba: '<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M3 21h13"/><path d="M15 11h2a2 2 0 0 1 2 2v3.5a1.5 1.5 0 0 0 3 0V9l-3-3"/><path d="M7.5 7h5"/>',
     loja: '<path d="M3 9.5 4.6 4h14.8L21 9.5"/><path d="M4 9.5V20h16V9.5"/><path d="M3 9.5h18"/><path d="M10 20v-5h4v5"/>',
     grafico: '<path d="M4 20V11"/><path d="M10 20V5"/><path d="M16 20v-8"/><path d="M22 20H2"/>',
