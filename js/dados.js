@@ -205,6 +205,25 @@ export async function confirmarChegada(id, quando, conferente) {
     await update(ref(db), m);
 }
 
+// Administrador: marca como recebidos empréstimos que já chegaram mas ninguém confirmou.
+// Não lança descarga no fechamento de turno (o caixa já deve ter lançado à mão): só a evolução passa a contar a entrada.
+// A chegada fica na hora da saída (ou no dia do empréstimo, ao meio-dia, se não tem saída).
+export function chegadaPresumida(emp, agora) {
+    const q = emp.saida?.data || `${emp.data}T12:00`;
+    return q > agora ? agora : q;
+}
+export async function marcarRecebidosSemDescarga(ids, agora) {
+    const m = {};
+    ids.forEach(id => {
+        const emp = estado.emprestimos[id];
+        if (!aReceber(emp)) return;
+        m[`${CAMINHO.emprestimos}/${id}/chegada`] = { data: chegadaPresumida(emp, agora), conferente: 'Marcado pelo administrador', por: auth.currentUser.email, semDescarga: true };
+        m[`${CAMINHO.emprestimos}/${id}/atualizadoPor`] = `Marcado como recebido por ${responsavel()} (sem lançar no fechamento)`.slice(0, 200);
+        m[`${CAMINHO.emprestimos}/${id}/atualizadoPorEmail`] = auth.currentUser.email;
+    });
+    if (Object.keys(m).length) await update(ref(db), m);
+}
+
 // Empréstimo novo (desta versão) que ainda não teve a chegada confirmada no posto que recebeu
 export const aReceber = (emp) => !!emp && emp.v === 2 && !emp.chegada;
 

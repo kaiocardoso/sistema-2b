@@ -473,6 +473,9 @@
           "por": {
             ".validate": "(data.exists() && newData.val() === data.val()) || ((!data.exists() || auth.token.email === 'admin@rede2b.app') && newData.val() === auth.token.email)"
           },
+          "semDescarga": {
+            ".validate": "auth.token.email === 'admin@rede2b.app' && newData.val() === true"
+          },
           "$outro": {
             ".validate": false
           }

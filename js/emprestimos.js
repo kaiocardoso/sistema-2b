@@ -1,6 +1,6 @@
 // Empréstimos de combustível entre postos (gestor e gerente)
 import { configPostos, produtosEmprestimo } from "./config.js";
-import { estado, postoVisivel, criarEmprestimo, confirmarChegada, aReceber, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
+import { estado, postoVisivel, criarEmprestimo, confirmarChegada, aReceber, marcarRecebidosSemDescarga, chegadaPresumida, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirCampos, agoraLocal } from "./util.js";
 import { icone } from "./icones.js";
 
@@ -67,7 +67,7 @@ const podeNoPosto = (posto) => estado.perfil?.papel === 'admin' || estado.perfil
 
 function linhaTrajeto(emp) {
     const saida = emp.saida?.data ? `Saiu do ${esc(emp.origem)} em ${quandoBR(emp.saida.data)}` : emp.semSaida ? `Restante de nota, foi direto para o ${esc(emp.destino)}` : `Saiu do ${esc(emp.origem)} e foi para o ${esc(emp.destino)}`;
-    const chegada = emp.chegada?.data ? ` · chegou em ${quandoBR(emp.chegada.data)}${emp.chegada.conferente ? ` (conferido por ${esc(emp.chegada.conferente)})` : ''}` : '';
+    const chegada = emp.chegada?.data ? (emp.chegada.semDescarga ? ' · marcado como recebido pelo administrador (descarga lançada à mão no caixa)' : ` · chegou em ${quandoBR(emp.chegada.data)}${emp.chegada.conferente ? ` (conferido por ${esc(emp.chegada.conferente)})` : ''}`) : '';
     return `<p class="emp-origem">${icone('troca')} ${saida}${chegada}</p>`
         + (aReceber(emp) ? `<p class="emp-a-receber">${icone('relogio')} A caminho: falta o <b>${esc(emp.destino)}</b> confirmar que chegou e foi descarregado</p>` : '');
 }
@@ -122,6 +122,12 @@ export function desenharEmprestimosGestor() {
         .sort((a, b) => (momentoQuitacao(estado.emprestimos[b]) - momentoQuitacao(estado.emprestimos[a])) || (b - a))
         .slice(0, 5).forEach(id => pagos.push(cartaoEmprestimo(id, estado.emprestimos[id], '', pagos.length, animar)));
     if (pend.length || pagos.length) jaDesenhou.add('gestor');
+    const aCaminho = ids.filter(id => aReceber(estado.emprestimos[id]));
+    const barra = $('gestor-marcar-recebidos');
+    if (barra) {
+        barra.classList.toggle('oculto', !aCaminho.length || estado.perfil?.papel !== 'admin');
+        barra.querySelector('b').textContent = `${aCaminho.length} a caminho`;
+    }
     $('gestor-pendentes').innerHTML = pend.join('') || '<div class="vazio-lista">Nenhum empréstimo pendente.</div>';
     $('gestor-pagos').innerHTML = pagos.join('') || '<div class="vazio-lista">Nenhum empréstimo quitado ainda.</div>';
     resumo($('gestor-emp-qtd'), pend.length);
@@ -142,7 +148,24 @@ export function desenharEmprestimosGerente() {
         || '<div class="vazio-lista">Nenhum empréstimo quitado envolvendo o seu posto.</div>';
 }
 
+async function marcarTodosRecebidos(botao) {
+    const ids = idsOrdenados().filter(id => aReceber(estado.emprestimos[id]) && (postoVisivel(estado.emprestimos[id].origem) || postoVisivel(estado.emprestimos[id].destino)));
+    if (!ids.length) return;
+    const agora = agoraLocal();
+    const lista = ids.map(id => { const e = estado.emprestimos[id]; return `• ${num(e.volume)} L de ${e.produto}: ${e.origem} → ${e.destino} (${quandoBR(chegadaPresumida(e, agora))})`; }).join('\n');
+    if (!await confirmar('Marcar como recebidos', `Estes ${ids.length} empréstimos passam a contar como recebidos, na data e hora mostradas. NÃO lança descarga nos fechamentos de turno (use quando o caixa já lançou a descarga à mão). Exclua antes os que estiverem em dobro.\n\n${lista}`, 'Marcar recebidos')) return;
+    try {
+        await comEspera(botao, () => marcarRecebidosSemDescarga(ids, agora));
+        ids.forEach(id => { const e = estado.emprestimos[id]; registrarLog('emprestimo_chegada', `Marcou como recebido (sem lançar no fechamento): ${num(e.volume)} L de ${e.produto} do ${e.origem} no ${e.destino}`, { emprestimo: id }); });
+        aviso(`${ids.length} empréstimo${ids.length > 1 ? 's' : ''} marcado${ids.length > 1 ? 's' : ''} como recebido${ids.length > 1 ? 's' : ''}. Os fechamentos não mudaram.`);
+    } catch (err) {
+        console.error(err);
+        aviso(/permission/i.test(err.message) ? 'Sem permissão. Publique as regras novas do Firebase.' : 'Erro: ' + err.message, 'erro');
+    }
+}
+
 export function ativarAcoesEmprestimo() {
+    document.addEventListener('click', (e) => { const b = e.target.closest('#gestor-marcar-recebidos button'); if (b) marcarTodosRecebidos(b); });
     document.addEventListener('click', async (e) => {
         const botao = e.target.closest('[data-emp-acao]');
         if (!botao) return;

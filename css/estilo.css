@@ -1173,3 +1173,7 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .rec-destino { display: grid; grid-template-columns: 1fr 120px 36px; gap: 6px; align-items: center; }
 .rec-destino-soma { font-weight: 700; color: var(--texto-2); }
 .texto-erro { color: var(--vermelho-escuro, #B00) !important; }
+
+.emp-marcar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 14px; margin: 0 0 12px; border-radius: 12px; background: #fff7d6; border: 1px solid #f2d675; font-size: .92rem; }
+.emp-marcar.oculto { display: none; }
+.janela-dinamica .janela p.texto-suave { white-space: pre-line; max-height: 60vh; overflow: auto; }
