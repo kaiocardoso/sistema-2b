@@ -99,7 +99,8 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
                 D(p, dia).entradas += n(l); R[p].entradas += n(l);
                 R[p].notas.push({ produto: p, dia, litros: n(l), numero: c.numero, fornecedor: c.fornecedor, id: c.id, descId: pt.k, chegada: msDaDataHora(pt.data), carga: c });
             });
-            Object.entries(pt.transf).forEach(([p, t]) => {
+            Object.entries(pt.transf).forEach(([k, t]) => {
+                const p = String(k).split('__')[0];   // s10__2 = segundo posto que recebeu S-10
                 if (!R[p]) return;
                 D(p, dia).entradas += n(t.litros); R[p].entradas += n(t.litros); R[p].transferido = (R[p].transferido || 0) + n(t.litros);
             });

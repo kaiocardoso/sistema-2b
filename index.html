@@ -743,9 +743,12 @@
                     <i data-icone="seta" class="secao-seta"></i>
                 </button>
                 <div class="secao-corpo"><div class="secao-interno">
-                    <p class="dica">A nota da Shell vem a prazo e com produto aditivado. Para comparar com a bandeira branca (produto comum, à vista), o sistema tira do preço da nota o custo do prazo e o acréscimo do aditivo. O aditivado é reconhecido pela descrição do produto no XML ("Shell V-Power … Aditivado").</p>
+                    <p class="dica">A nota da Shell vem a prazo e com produto aditivado. Para comparar com a bandeira branca (produto comum, à vista), o sistema tira do preço da nota o custo do prazo e o acréscimo do aditivo. Também desconta o custo de operação fixo. O aditivado é reconhecido pela descrição do produto no XML ("Shell V-Power … Aditivado").</p>
                     <form id="form-regras" class="pilha">
-                        <div class="grade-2"><div><label class="rotulo" for="rg-centavos">Custo do prazo (centavos por litro, por dia)</label><input id="rg-centavos" type="text" inputmode="decimal" class="campo" placeholder="0,5"></div></div>
+                        <div class="grade-2">
+                            <div><label class="rotulo" for="rg-centavos">Custo do prazo (centavos por litro, por dia)</label><input id="rg-centavos" type="text" inputmode="decimal" class="campo" placeholder="0,75"></div>
+                            <div><label class="rotulo" for="rg-operacao">Custo de operação (centavos por litro, fixo)</label><input id="rg-operacao" type="text" inputmode="decimal" class="campo" placeholder="12"><small class="dica">Descontado de toda nota da Shell.</small></div>
+                        </div>
                         <h4 class="rotulo-lista">Dias de prazo conforme o dia da compra <small>o pagamento cai num dia útil</small></h4>
                         <div class="grade-dias">
                                 <div><label class="rotulo" for="rg-dia-0">Domingo</label><input id="rg-dia-0" type="number" min="0" max="30" step="1" inputmode="numeric" class="campo"></div>

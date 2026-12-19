@@ -38,13 +38,16 @@ function linhaConferencia(r) {
         → <b>${sinal(r.dif)} L (${pctTxt(r.pct)})</b> ${r.ok ? 'dentro da tolerância' : r.dif < 0 ? 'FALTA acima de 0,6%' : 'SOBRA acima de 0,6%'}</li>`;
 }
 
+// Restante enviado a mais de um posto: s10, s10__2, s10__3… (o produto é o que vem antes de "__")
+export const produtoDaTransf = (k) => String(k).split('__')[0];
+
 // Quanto de cada produto já foi resolvido (descarregado aqui ou mandado a outro posto)
 export function recebidoPorProduto(c) {
     if (c.recebimento && !c.descargas) return { ...(c.itens || {}) };
     const r = {};
     Object.values(c.descargas || {}).forEach(d => {
         Object.entries(d.itens || {}).forEach(([p, l]) => { r[p] = (r[p] || 0) + Number(l || 0); });
-        Object.entries(d.transferencias || {}).forEach(([p, t]) => { r[p] = (r[p] || 0) + Number(t.litros || 0); });
+        Object.entries(d.transferencias || {}).forEach(([k, t]) => { const p = produtoDaTransf(k); r[p] = (r[p] || 0) + Number(t.litros || 0); });
     });
     return r;
 }
@@ -58,7 +61,7 @@ function blocoDescargas(c) {
     const falta = faltaPorProduto(c), pend = Object.entries(falta).filter(([, l]) => l > 0);
     return `<div class="carga-recebimento">
         ${lista.map(([, d], i) => `<p>${icone('check')} <b>${lista.length > 1 ? `${i + 1}ª descarga` : 'Descarga'} em ${dataHoraLocal(d.data)}</b> · ${Object.entries(d.itens || {}).filter(([, l]) => l > 0).map(([p, l]) => `${num(l)} ${unidade(p)} de ${rotulosProdutos[p] || p}`).join(', ') || 'nada descarregado aqui'} · ${esc(d.responsavel)}${d.lacres === true ? ' · lacres conferidos' : d.lacres === false ? ' · <b>lacres NÃO conferidos</b>' : ''}</p>
-            ${Object.entries(d.transferencias || {}).map(([p, t]) => `<p class="carga-transf">${icone('troca')} ${num(t.litros)} L de ${rotulosProdutos[p] || p} foram para o <b>${esc(t.posto)}</b> (empréstimo)</p>`).join('')}
+            ${Object.entries(d.transferencias || {}).map(([k, t]) => `<p class="carga-transf">${icone('troca')} ${num(t.litros)} L de ${rotulosProdutos[produtoDaTransf(k)] || k} foram para o <b>${esc(t.posto)}</b> (empréstimo)</p>`).join('')}
             ${d.obs ? `<p class="carga-obs">${icone('mensagem')} ${esc(d.obs)}</p>` : ''}`).join('')}
         ${pend.length ? `<p class="carga-falta">${icone('caminhao')} <b>Falta descarregar:</b> ${pend.map(([p, l]) => `${num(l)} ${unidade(p)} de ${rotulosProdutos[p] || p}`).join(', ')} (ficou no caminhão)</p>` : ''}
     </div>`;
@@ -358,6 +361,13 @@ function abrirEdicao(c) {
     $('carga-edicao').innerHTML = editor(r);
 }
 
+// uma linha "posto que recebeu + litros" do restante enviado a outro(s) posto(s)
+const linhaDestino = (p, outros, removivel = false) => `<div class="rec-destino">
+    <select class="campo" aria-label="Posto que recebeu"><option value="">Qual posto recebeu?</option>${outros.map(o => `<option>${esc(o)}</option>`).join('')}</select>
+    <input type="number" min="1" step="1" inputmode="numeric" class="campo" placeholder="Litros" aria-label="Litros">
+    ${removivel ? `<button type="button" class="botao-fechar" data-tira-destino aria-label="Tirar este posto">&times;</button>` : '<span></span>'}
+</div>`;
+
 // ---------- Descarga (gerente / gestor / administrador), inteira ou em partes ----------
 function abrirRecebimento(c) {
     const falta = faltaPorProduto(c);
@@ -383,7 +393,11 @@ function abrirRecebimento(c) {
                     <p class="rec-resto-txt"></p>
                     <label class="caixa-marcar"><input type="radio" name="resto-${p}" value="caminhao" checked> Ficou no caminhão (descarrega depois)</label>
                     ${PROD_EMPRESTIMO[p] ? `<label class="caixa-marcar"><input type="radio" name="resto-${p}" value="outro"> Foi para outro posto (vira empréstimo)</label>
-                    <select class="campo oculto" data-destino="${p}"><option value="">Qual posto recebeu?</option>${outros.map(o => `<option>${esc(o)}</option>`).join('')}</select>` : ''}
+                    <div class="rec-destinos oculto" data-destinos="${p}">
+                        <div class="rec-destino-lista">${linhaDestino(p, outros)}</div>
+                        <button type="button" class="botao botao-texto" data-mais-destino="${p}">${icone('mais')} outro posto</button>
+                        <small class="rec-destino-soma"></small>
+                    </div>` : ''}
                 </div>
             </div>`).join('')}</div>
             <label class="caixa-marcar"><input type="checkbox" id="rec-lacres"> Lacres conferidos e intactos</label>
@@ -396,13 +410,35 @@ function abrirRecebimento(c) {
     document.body.appendChild(fundo);
     const fechar = () => fundo.remove();
     fundo.addEventListener('click', (e) => { if (e.target === fundo || e.target.closest('[data-r="fechar"]')) fechar(); });
-    const atualizarResto = () => prods.forEach(p => {
+    const destinosDe = (p) => [...fundo.querySelectorAll(`[data-destinos="${p}"] .rec-destino`)].map(l => ({ el: l, posto: l.querySelector('select').value, litros: Math.round(Number(l.querySelector('input').value || 0)) }));
+    const atualizarResto = (e) => prods.forEach(p => {
         const q = Math.max(0, Math.round(Number(fundo.querySelector(`[data-qtd="${p}"]`).value || 0)));
         const resto = falta[p] - q, bloco = fundo.querySelector(`[data-resto="${p}"]`);
         bloco.classList.toggle('oculto', resto <= 0);
         bloco.querySelector('.rec-resto-txt').innerHTML = resto > 0 ? `Restante: <b>${num(resto)} ${unidade(p)}</b>` : '';
         const outro = fundo.querySelector(`input[name="resto-${p}"][value="outro"]`)?.checked;
-        fundo.querySelector(`[data-destino="${p}"]`)?.classList.toggle('oculto', !outro);
+        const caixa = fundo.querySelector(`[data-destinos="${p}"]`);
+        if (!caixa) return;
+        caixa.classList.toggle('oculto', !outro);
+        const ds = destinosDe(p);
+        // com um posto só, os litros acompanham o restante
+        if (ds.length === 1 && !(e && e.target?.closest?.('.rec-destino'))) ds[0].el.querySelector('input').value = resto > 0 ? resto : '';
+        const soma = destinosDe(p).reduce((s, d) => s + d.litros, 0), dif = resto - soma;
+        const txt = caixa.querySelector('.rec-destino-soma');
+        txt.textContent = ds.length > 1 ? (dif === 0 ? `Soma ${num(soma)} ${unidade(p)}: confere com o restante.` : dif > 0 ? `Faltam ${num(dif)} ${unidade(p)} para fechar o restante.` : `Passou ${num(-dif)} ${unidade(p)} do restante.`) : '';
+        txt.className = `rec-destino-soma ${ds.length > 1 && dif !== 0 ? 'texto-erro' : ''}`;
+    });
+    fundo.addEventListener('click', (e) => {
+        const mais = e.target.closest('[data-mais-destino]');
+        if (mais) {
+            const p = mais.dataset.maisDestino, lista = fundo.querySelector(`[data-destinos="${p}"] .rec-destino-lista`);
+            if (lista.children.length >= outros.length) return aviso('Já tem todos os postos na lista.', 'erro');
+            lista.insertAdjacentHTML('beforeend', linhaDestino(p, outros, true));
+            lista.lastElementChild.querySelector('select').focus();
+            atualizarResto(e);
+        }
+        const tira = e.target.closest('[data-tira-destino]');
+        if (tira) { tira.closest('.rec-destino').remove(); atualizarResto(); }
     });
     fundo.addEventListener('input', atualizarResto);
     fundo.addEventListener('change', atualizarResto);
@@ -422,13 +458,21 @@ function abrirRecebimento(c) {
             const resto = falta[p] - q;
             if (resto <= 0) continue;
             if (fundo.querySelector(`input[name="resto-${p}"][value="outro"]`)?.checked) {
-                const destino = fundo.querySelector(`[data-destino="${p}"]`).value;
-                if (!destino) return aviso(`${rotulosProdutos[p]}: escolha o posto que recebeu o restante.`, 'erro');
+                const ds = destinosDe(p);
+                if (ds.some(d => !d.posto)) return aviso(`${rotulosProdutos[p]}: escolha o posto que recebeu em cada linha.`, 'erro');
+                if (new Set(ds.map(d => d.posto)).size !== ds.length) return aviso(`${rotulosProdutos[p]}: o mesmo posto aparece duas vezes.`, 'erro');
+                if (ds.some(d => !(d.litros > 0))) return aviso(`${rotulosProdutos[p]}: informe os litros de cada posto.`, 'erro');
+                const soma = ds.reduce((s, d) => s + d.litros, 0);
+                if (soma !== resto) return aviso(`${rotulosProdutos[p]}: os postos somam ${num(soma)} L, mas o restante é ${num(resto)} L.`, 'erro');
                 const [a, m, d] = [dataHoraDesc.slice(0, 4), dataHoraDesc.slice(5, 7), dataHoraDesc.slice(8, 10)];
                 const dia = diaDasVendasPelaHora(new Date(+a, +m - 1, +d, +dataHoraDesc.slice(11, 13), +dataHoraDesc.slice(14, 16)));
-                const emp = dadosEmprestimo({ data: dia, origem: c.posto, destino, produto: PROD_EMPRESTIMO[p], volume: resto });
-                emprestimos[emp.id] = emp.dados;
-                transferencias[p] = { posto: destino, litros: resto, emprestimo: emp.id };
+                ds.forEach((dst, i) => {
+                    const emp = dadosEmprestimo({ data: dia, origem: c.posto, destino: dst.posto, produto: PROD_EMPRESTIMO[p], volume: dst.litros });
+                    // ids diferentes para cada empréstimo criado no mesmo instante
+                    if (emprestimos[emp.id]) { emp.id = String(Number(emp.id) + i); emp.dados.timestamp = Number(emp.id); }
+                    emprestimos[emp.id] = emp.dados;
+                    transferencias[i ? `${p}__${i + 1}` : p] = { posto: dst.posto, litros: dst.litros, emprestimo: emp.id };
+                });
             } else completa = false;
         }
         if (!Object.values(itens).some(q => q > 0) && !Object.keys(transferencias).length) return aviso('Informe quanto foi descarregado.', 'erro');
