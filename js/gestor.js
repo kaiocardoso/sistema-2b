@@ -24,6 +24,8 @@ export function abrirGestor() {
     $('gestor-titulo').textContent = admin ? 'Administrador' : nomeBonito(estado.perfil.nome);
     $('chip-admin').classList.toggle('oculto', !admin);
     montarFormEmprestimo('form-emprestimo-gestor');
+    // empréstimos agora nascem só da descarga de nota; o administrador mantém o registro manual para exceções
+    document.querySelector('[data-secao="gestor-novo-emp"]').classList.toggle('oculto', !admin);
 
     // Um espaço fixo por posto: quando um posto muda, só o card dele é redesenhado
     $('gestor-postos').innerHTML = estado.postos.map((p, i) =>
