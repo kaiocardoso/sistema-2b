@@ -94,11 +94,6 @@ function atualizarDescargas(forcar = false) {
         }
         fim = Date.now() + 60000;
     }
-    // corrigindo o último fechamento: a descarga é a do turno dele (do fechamento anterior até o fechamento original)
-    if (correcao) {
-        if (correcao.anteriorTs) ini = Number(correcao.anteriorTs);
-        fim = Number(correcao.reg?.substitui || correcao.ts);
-    }
     const soma = {}, entreOriginalECorrecao = {}, saidas = {}, saidasNaCorrecao = {};
     cargasPosto.forEach(d => {
         const ms = msDe(d.data);
@@ -120,7 +115,7 @@ function atualizarDescargas(forcar = false) {
     if (!correcao) produtos.forEach(p => definirSaida(p, saidas[p] || 0));
     produtos.forEach(p => {
         const el = $(`${p}-des`);
-        if (!el || ehManual(p)) return;   // ARLA: descarga digitada à mão
+        if (!el || correcao || ehManual(p)) return;   // ARLA: descarga digitada à mão; na correção fica o que foi salvo (editável)
         // combustível: descarga só automática (notas e empréstimos); o campo não é editável
         const t = soma[p] || 0; el.value = t ? String(t) : ''; el.dataset.auto = '1'; calcularLinha(p);
     });
@@ -158,7 +153,7 @@ function montarFormularios() {
             <div class="celula"><label>Diferença</label><div id="${p}-dif" class="resultado">0</div></div>
         </div>`).join('');
     // descarga de combustível vem sozinha das notas e empréstimos: só o ARLA é digitado
-    produtos.filter(p => !ehManual(p)).forEach(p => { const el = $(`${p}-des`); el.readOnly = true; el.tabIndex = -1; el.classList.add('campo-auto'); el.title = 'Automático: vem das notas e empréstimos'; });
+    travarDescargas(true);
     $('total-vendido').textContent = '0';
     $('botao-fechamento').innerHTML = TEXTO_BOTAO;
     prepararDiaVendas();
@@ -242,11 +237,20 @@ function limparPlanilha() {
     $('total-vendido').textContent = '0';
     $('total-balde').textContent = '';
     produtos.forEach(p => { ['des', 'ini'].forEach(t => { const el = $(`${p}-${t}`); if (el) el.dataset.auto = '1'; }); });
-    if (!correcao) { prepararTurno(); atualizarDescargas(true); preencherIniciais(true); }
+    if (!correcao) { travarDescargas(true); prepararTurno(); atualizarDescargas(true); preencherIniciais(true); }
 }
 
 // Régua do último fechamento de turno; sem fechamento recente, a última régua registrada
 const reguaDe = (p) => temValor(reguaFechamento[p]) ? reguaFechamento[p] : estado.dados[estado.postoAtivo]?.valores?.[p]?.regua;
+
+// Fora da correção, a descarga de combustível é só automática. "Editar último fechamento" libera tudo (para corrigir erro de lançamento).
+function travarDescargas(travar) {
+    produtos.filter(p => !ehManual(p)).forEach(p => {
+        const el = $(`${p}-des`); if (!el) return;
+        el.readOnly = travar; el.tabIndex = travar ? -1 : 0; el.classList.toggle('campo-auto', travar);
+        el.title = travar ? 'Automático: vem das notas e empréstimos' : '';
+    });
+}
 
 function travarInicial(el, travar) {
     el.readOnly = !!travar; el.tabIndex = travar ? -1 : 0; el.classList.toggle('campo-auto', !!travar);
@@ -353,10 +357,11 @@ function iniciarCorrecao() {
     if (!ultimoFechamento) return;
     correcao = ultimoFechamento;
     limparPlanilha();
+    travarDescargas(false);
     produtos.forEach(p => {
         const v = correcao.reg.valores?.[p] || {};
         $(`${p}-ini`).value = v.inicial ?? '';
-        travarInicial($(`${p}-ini`), temValor(v.inicial));
+        travarInicial($(`${p}-ini`), false);
         definirSaida(p, Number(v.saida) || 0);
         $(`${p}-des`).value = v.descarga ?? '';
         $(`${p}-ven`).value = v.vendido ?? '';
