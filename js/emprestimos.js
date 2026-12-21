@@ -1,6 +1,6 @@
 // Empréstimos de combustível entre postos (gestor e gerente)
 import { configPostos, produtosEmprestimo } from "./config.js";
-import { estado, postoVisivel, criarEmprestimo, confirmarChegada, aReceber, marcarRecebidosSemDescarga, chegadaPresumida, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
+import { estado, postoVisivel, criarEmprestimo, confirmarChegada, aReceber, marcarRecebidosSemDescarga, chegadaPresumida, desfazerDevolucao, opostosDe, compensarEmprestimos, corrigirChegada, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirCampos, agoraLocal } from "./util.js";
 import { icone } from "./icones.js";
 
@@ -68,7 +68,9 @@ const podeNoPosto = (posto) => estado.perfil?.papel === 'admin' || estado.perfil
 function linhaTrajeto(emp) {
     const saida = emp.saida?.data ? `Saiu do ${esc(emp.origem)} em ${quandoBR(emp.saida.data)}` : emp.semSaida ? `Restante de nota, foi direto para o ${esc(emp.destino)}` : `Saiu do ${esc(emp.origem)} e foi para o ${esc(emp.destino)}`;
     const chegada = emp.chegada?.data ? (emp.chegada.semDescarga ? ' · marcado como recebido pelo administrador (descarga lançada à mão no caixa)' : ` · chegou em ${quandoBR(emp.chegada.data)}${emp.chegada.conferente ? ` (conferido por ${esc(emp.chegada.conferente)})` : ''}`) : '';
+    const comp = Object.values(emp.compensacoes || {}).reduce((t, l) => t + Number(l || 0), 0);
     return `<p class="emp-origem">${icone('troca')} ${saida}${chegada}</p>`
+        + (comp ? `<p class="emp-origem">${icone('troca')} ${num(comp)} L acertados por compensação com outro empréstimo (sem combustível andar)</p>` : '')
         + (aReceber(emp) ? `<p class="emp-a-receber">${icone('relogio')} A caminho: falta o <b>${esc(emp.destino)}</b> confirmar que chegou e foi descarregado</p>` : '');
 }
 
@@ -99,12 +101,24 @@ function cartaoEmprestimo(id, emp, acoes, i, animar) {
     </article>`;
 }
 
+const ehAdmin = () => estado.perfil?.papel === 'admin';
+// ações de correção que só o administrador vê
+const botoesAdmin = (id) => {
+    if (!ehAdmin()) return '';
+    const emp = estado.emprestimos[id];
+    const b = [];
+    if ((emp.status || 'pendente') === 'pendente' && !aReceber(emp) && opostosDe(id).length) b.push(`<button type="button" class="botao botao-texto" data-emp-acao="compensar" data-id="${id}">Compensar</button>`);
+    if (emp.chegada?.data && !emp.chegada.semDescarga) b.push(`<button type="button" class="botao botao-texto" data-emp-acao="hora" data-id="${id}">Corrigir hora da chegada</button>`);
+    if (Object.keys(emp.devolucoes || {}).length) b.push(`<button type="button" class="botao botao-texto" data-emp-acao="desfazer" data-id="${id}">Desfazer devolução</button>`);
+    return b.join('');
+};
+
 const botoesPendente = (id, podeExcluir) => {
     const emp = estado.emprestimos[id];
     const excluir = podeExcluir ? `<button type="button" class="botao botao-texto" data-emp-acao="excluir" data-id="${id}">Excluir</button>` : '';
     if (aReceber(emp)) return (podeNoPosto(emp.destino) ? `<button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="chegou" data-id="${id}">${icone('check')} Confirmar chegada</button>` : '') + excluir;
     return `<button type="button" class="botao botao-claro botao-mini" data-emp-acao="parcial" data-id="${id}">Devolução parcial</button>
-    <button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="quitar" data-id="${id}">${icone('check')} Quitar</button>${excluir}`;
+    <button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="quitar" data-id="${id}">${icone('check')} Quitar</button>${excluir}${podeExcluir ? botoesAdmin(id) : ''}`;
 };
 
 const resumo = (el, n) => { el.textContent = n ? `${n} pendente${n > 1 ? 's' : ''}` : 'Nenhum pendente'; el.classList.toggle('chip-amarelo', n > 0); el.classList.toggle('chip-cinza', !n); };
@@ -120,7 +134,7 @@ export function desenharEmprestimosGestor() {
     // quitados: os mais recentemente quitados primeiro
     ids.filter(id => estado.emprestimos[id].status === 'pago')
         .sort((a, b) => (momentoQuitacao(estado.emprestimos[b]) - momentoQuitacao(estado.emprestimos[a])) || (b - a))
-        .slice(0, 5).forEach(id => pagos.push(cartaoEmprestimo(id, estado.emprestimos[id], '', pagos.length, animar)));
+        .slice(0, 5).forEach(id => pagos.push(cartaoEmprestimo(id, estado.emprestimos[id], botoesAdmin(id), pagos.length, animar)));
     if (pend.length || pagos.length) jaDesenhou.add('gestor');
     const aCaminho = ids.filter(id => aReceber(estado.emprestimos[id]));
     const barra = $('gestor-marcar-recebidos');
@@ -205,6 +219,32 @@ export function ativarAcoesEmprestimo() {
                 if (quitar) registrarLog('emprestimo_quitado', `Quitou empréstimo: ${emp.destino} devolveu ${num(litros)} L de ${emp.produto} para ${emp.origem} em ${quandoBR(q)} (conferido por ${r.conferente}; empréstimo de ${dataBR(emp.data)})`, { emprestimo: id });
                 else registrarLog('emprestimo_devolucao', `Devolução parcial de ${num(litros)} L de ${emp.produto}: ${emp.destino} devolveu para ${emp.origem} em ${quandoBR(q)} (conferido por ${r.conferente}). Faltavam ${num(volume - devolvido)} L, agora faltam ${num(volume - novo)} L`, { emprestimo: id });
                 aviso(quitar ? 'Empréstimo quitado. A devolução entra no fechamento dos dois postos.' : 'Devolução registrada. Entra no fechamento dos dois postos.');
+            } else if (botao.dataset.empAcao === 'desfazer') {
+                const devs = Object.entries(emp.devolucoes || {}).sort((a, b) => b[0] - a[0]);
+                const [ts, litros] = devs[0];
+                const d = new Date(Number(ts)), quando = `${d.toLocaleDateString('pt-BR')} às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+                if (!await confirmar('Desfazer devolução', `Desfazer a devolução de ${num(litros)} L de ${emp.produto} do ${emp.destino} para o ${emp.origem} em ${quando}?\n\nUse quando ela foi lançada por engano. Sai a entrada de ${num(litros)} L do fechamento do ${emp.origem} e a saída do fechamento do ${emp.destino}, e o empréstimo volta a ficar pendente.${devs.length > 1 ? `\n\n(Desfaz só a mais recente; o empréstimo tem ${devs.length} devoluções.)` : ''}`, 'Desfazer', true)) return;
+                await comEspera(botao, () => desfazerDevolucao(id, ts));
+                registrarLog('emprestimo_devolucao_desfeita', `Desfez a devolução de ${num(litros)} L de ${emp.produto} do ${emp.destino} para o ${emp.origem} (${quando})`, { emprestimo: id });
+                aviso('Devolução desfeita. Os fechamentos ficaram sem essa entrada e saída.');
+            } else if (botao.dataset.empAcao === 'hora') {
+                const r = await pedirCampos('Corrigir hora da chegada', `${num(volume)} L de ${emp.produto} do ${emp.origem} no ${emp.destino}. Hoje está: ${quandoBR(emp.chegada.data)}. A descarga muda junto para o turno dessa hora.`, [
+                    { nome: 'quando', rotulo: 'Data e hora real da descarga', tipo: 'datetime-local', valor: emp.chegada.data, obrigatorio: true }], 'Corrigir');
+                if (!r) return;
+                const q = quandoValido(r.quando);
+                if (!q) return aviso('Data e hora inválidas (não pode ser no futuro).', 'erro');
+                await comEspera(botao, () => corrigirChegada(id, q));
+                registrarLog('emprestimo_chegada', `Corrigiu a chegada de ${num(volume)} L de ${emp.produto} do ${emp.origem} no ${emp.destino}: de ${quandoBR(emp.chegada.data)} para ${quandoBR(q)}`, { emprestimo: id });
+                aviso('Hora da chegada corrigida.');
+            } else if (botao.dataset.empAcao === 'compensar') {
+                const [idB, B] = opostosDe(id)[0] || [];
+                if (!B) return aviso('Não há empréstimo no sentido contrário para compensar.', 'erro');
+                const faltaA = volume - devolvido, faltaB = Number(B.volume) - (Number(B.devolvido) || 0), litros = Math.min(faltaA, faltaB);
+                const sobra = faltaA > faltaB ? `O ${emp.destino} continua devendo ${num(faltaA - faltaB)} L ao ${emp.origem}.` : faltaB > faltaA ? `O ${B.destino} continua devendo ${num(faltaB - faltaA)} L ao ${B.origem}.` : 'Os dois ficam quitados.';
+                if (!await confirmar('Compensar empréstimos', `${emp.destino} deve ${num(faltaA)} L de ${emp.produto} ao ${emp.origem} (empréstimo de ${dataBR(emp.data)}).\n${B.destino} deve ${num(faltaB)} L ao ${B.origem} (empréstimo de ${dataBR(B.data)}).\n\nUm abate o outro em ${num(litros)} L. ${sobra}\n\nNão lança nada nos fechamentos nem na evolução: nenhum combustível andou.`, 'Compensar')) return;
+                await comEspera(botao, () => compensarEmprestimos(id, idB));
+                registrarLog('emprestimo_compensado', `Compensou ${num(litros)} L de ${emp.produto} entre ${emp.origem} e ${emp.destino} (empréstimos de ${dataBR(emp.data)} e ${dataBR(B.data)})`, { emprestimo: id });
+                aviso(`Compensados ${num(litros)} L. ${sobra}`);
             } else if (botao.dataset.empAcao === 'excluir') {
                 if (!await confirmar('Excluir empréstimo', 'Use só para lançamentos feitos por engano. Essa ação não pode ser desfeita.', 'Excluir', true)) return;
                 await comEspera(botao, () => excluirEmprestimo(id));

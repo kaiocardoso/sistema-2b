@@ -130,6 +130,8 @@ export async function calcularEvolucao(posto, isoIni, isoFim = hojeISO()) {
             D(p, dia).emp -= s * n(l);
             if (s < 0) { R[p].empEntrada += n(l); R[p].empItens.push({ dia, litros: n(l), texto: `devolução do ${e.destino}` }); } else R[p].empSaida += n(l);
         });
+        // compensação entre empréstimos: abate a dívida, mas nenhum combustível andou
+        Object.values(e.compensacoes || {}).forEach(l => { comData += n(l); });
         // devoluções antigas não têm data: entram só no total, se o empréstimo é do período
         const semData = Math.max(0, n(e.devolvido) - comData);
         if (semData && e.data >= isoIni && e.data <= isoFim) {

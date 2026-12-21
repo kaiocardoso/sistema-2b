@@ -269,6 +269,59 @@ export async function atualizarDevolucao(id, novoDevolvido, log, quandoMs = null
     await update(ref(db), mudancas);
 }
 
+// ---------- Correções de empréstimo (só administrador) ----------
+// Desfaz uma devolução lançada por engano: tira do empréstimo e apaga a entrada/saída que ela lançou nos fechamentos
+export async function desfazerDevolucao(id, ts) {
+    const emp = estado.emprestimos[id];
+    const litros = Number(emp.devolucoes?.[ts]) || 0;
+    if (!litros) throw new Error('Devolução não encontrada');
+    const devolucoes = { ...emp.devolucoes }; delete devolucoes[ts];
+    const devolvido = Math.max(0, (Number(emp.devolvido) || 0) - litros);
+    const novo = { ...emp, devolucoes, devolvido, status: devolvido >= Number(emp.volume) ? 'pago' : 'pendente',
+        atualizadoPor: `Devolução de ${litros} L desfeita por ${responsavel()}`.slice(0, 200), atualizadoPorEmail: auth.currentUser.email };
+    if (!Object.keys(devolucoes).length) delete novo.devolucoes;
+    await update(ref(db), {
+        [`${CAMINHO.emprestimos}/${id}`]: novo,
+        [`${CAMINHO.descargas}/${emp.origem}/emp_${id}_${ts}`]: null,
+        [`${CAMINHO.descargas}/${emp.destino}/emp_${id}_${ts}_s`]: null
+    });
+}
+// Corrige a data e hora da chegada (e da descarga que ela lançou no fechamento do posto que recebeu)
+export async function corrigirChegada(id, quando) {
+    const emp = estado.emprestimos[id];
+    const m = { [`${CAMINHO.emprestimos}/${id}/chegada/data`]: quando,
+        [`${CAMINHO.emprestimos}/${id}/atualizadoPor`]: `Hora da chegada corrigida por ${responsavel()}`.slice(0, 200),
+        [`${CAMINHO.emprestimos}/${id}/atualizadoPorEmail`]: auth.currentUser.email };
+    const p = produtoDoEmprestimo(emp.produto);
+    if (!emp.chegada?.semDescarga && p && configPostos[emp.destino]) m[`${CAMINHO.descargas}/${emp.destino}/emp_${id}_c`] = { data: quando, itens: { [p]: Number(emp.volume) }, emprestimo: String(id) };
+    await update(ref(db), m);
+}
+// Empréstimos em sentidos opostos do mesmo produto (A deve a B e B deve a A): um abate o outro, sem combustível andar.
+// Não lança nada nos fechamentos nem na evolução do estoque.
+export const opostosDe = (id) => {
+    const e = estado.emprestimos[id];
+    return Object.entries(estado.emprestimos).filter(([k, o]) => k !== id && (o.status || 'pendente') === 'pendente' && o.origem === e.destino && o.destino === e.origem
+        && produtoDoEmprestimo(o.produto) === produtoDoEmprestimo(e.produto) && !aReceber(o)).sort((a, b) => a[0] - b[0]);
+};
+export async function compensarEmprestimos(idA, idB) {
+    const quem = responsavel(), email = auth.currentUser.email, m = {};
+    const falta = (e) => Number(e.volume) - (Number(e.devolvido) || 0);
+    const A = estado.emprestimos[idA], B = estado.emprestimos[idB];
+    const litros = Math.min(falta(A), falta(B));
+    if (!(litros > 0)) throw new Error('Nada a compensar');
+    let ts = Date.now();
+    [[idA, A, idB], [idB, B, idA]].forEach(([id, e, outro]) => {
+        while ((e.compensacoes || {})[ts] || (e.devolucoes || {})[ts]) ts++;
+        const devolvido = (Number(e.devolvido) || 0) + litros;
+        m[`${CAMINHO.emprestimos}/${id}`] = { ...e, devolvido, status: devolvido >= Number(e.volume) ? 'pago' : 'pendente',
+            compensacoes: { ...(e.compensacoes || {}), [ts]: litros },
+            atualizadoPor: `Compensado ${litros} L com o empréstimo de ${dataBRcurta(estado.emprestimos[outro].data)} por ${quem}`.slice(0, 200), atualizadoPorEmail: email };
+    });
+    await update(ref(db), m);
+    return litros;
+}
+const dataBRcurta = (d) => String(d || '').split('-').reverse().join('/');
+
 // ---------- Anular lançamento (só administrador) ----------
 // Não apaga nada: grava um registro de anulação no histórico. O lançamento anulado deixa de
 // contar nas vendas e no estoque. Se ele era a situação atual do posto, volta a leitura anterior.

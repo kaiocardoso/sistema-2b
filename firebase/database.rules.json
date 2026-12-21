@@ -439,6 +439,11 @@
         "atualizadoPorEmail": {
           ".validate": "newData.val() === auth.token.email"
         },
+        "compensacoes": {
+          "$ts": {
+            ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && auth.token.email === 'admin@rede2b.app' && $ts.matches(/^[0-9]{13}$/) && newData.isNumber() && newData.val() > 0)"
+          }
+        },
         "devolucoes": {
           "$ts": {
             ".validate": "(data.exists() && newData.val() === data.val()) || (!data.exists() && $ts.matches(/^[0-9]{13}$/) && newData.isNumber() && newData.val() > 0)"
