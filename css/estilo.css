@@ -1177,3 +1177,5 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .emp-marcar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 10px 14px; margin: 0 0 12px; border-radius: 12px; background: #fff7d6; border: 1px solid #f2d675; font-size: .92rem; }
 .emp-marcar.oculto { display: none; }
 .janela-dinamica .janela p.texto-suave { white-space: pre-line; max-height: 60vh; overflow: auto; }
+.campo.campo-auto { background: #f1eee8; color: #4a4540; cursor: not-allowed; border-style: dashed; }
+.campo.campo-auto:focus { outline: none; box-shadow: none; }

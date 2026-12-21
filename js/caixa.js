@@ -94,6 +94,11 @@ function atualizarDescargas(forcar = false) {
         }
         fim = Date.now() + 60000;
     }
+    // corrigindo o último fechamento: a descarga é a do turno dele (do fechamento anterior até o fechamento original)
+    if (correcao) {
+        if (correcao.anteriorTs) ini = Number(correcao.anteriorTs);
+        fim = Number(correcao.reg?.substitui || correcao.ts);
+    }
     const soma = {}, entreOriginalECorrecao = {}, saidas = {}, saidasNaCorrecao = {};
     cargasPosto.forEach(d => {
         const ms = msDe(d.data);
@@ -115,8 +120,9 @@ function atualizarDescargas(forcar = false) {
     if (!correcao) produtos.forEach(p => definirSaida(p, saidas[p] || 0));
     produtos.forEach(p => {
         const el = $(`${p}-des`);
-        if (!el || correcao || ehManual(p)) return;   // ARLA: descarga digitada à mão
-        if (forcar || el.value === '' || el.dataset.auto === '1') { const t = soma[p] || 0; el.value = t ? String(t) : ''; el.dataset.auto = '1'; calcularLinha(p); }
+        if (!el || ehManual(p)) return;   // ARLA: descarga digitada à mão
+        // combustível: descarga só automática (notas e empréstimos); o campo não é editável
+        const t = soma[p] || 0; el.value = t ? String(t) : ''; el.dataset.auto = '1'; calcularLinha(p);
     });
 }
 
@@ -151,6 +157,8 @@ function montarFormularios() {
             ${campo(p, 'reg', 'Régua')}
             <div class="celula"><label>Diferença</label><div id="${p}-dif" class="resultado">0</div></div>
         </div>`).join('');
+    // descarga de combustível vem sozinha das notas e empréstimos: só o ARLA é digitado
+    produtos.filter(p => !ehManual(p)).forEach(p => { const el = $(`${p}-des`); el.readOnly = true; el.tabIndex = -1; el.classList.add('campo-auto'); el.title = 'Automático: vem das notas e empréstimos'; });
     $('total-vendido').textContent = '0';
     $('botao-fechamento').innerHTML = TEXTO_BOTAO;
     prepararDiaVendas();
@@ -240,13 +248,20 @@ function limparPlanilha() {
 // Régua do último fechamento de turno; sem fechamento recente, a última régua registrada
 const reguaDe = (p) => temValor(reguaFechamento[p]) ? reguaFechamento[p] : estado.dados[estado.postoAtivo]?.valores?.[p]?.regua;
 
+function travarInicial(el, travar) {
+    el.readOnly = !!travar; el.tabIndex = travar ? -1 : 0; el.classList.toggle('campo-auto', !!travar);
+    el.title = travar ? 'Automático: régua do último fechamento' : '';
+}
+
 // Estoque inicial preenchido sozinho com a régua do último fechamento (o caixa pode mudar)
 function preencherIniciais(forcar = false) {
     if (correcao) return;
     produtos.forEach(p => {
         const el = $(`${p}-ini`), r = reguaDe(p);
         if (!el) return;
-        if (forcar || el.value === '' || el.dataset.auto === '1') { el.value = temValor(r) ? String(Number(r)) : ''; el.dataset.auto = '1'; calcularLinha(p); }
+        // estoque inicial = régua do último fechamento, sem edição; só fica livre se não houver régua anterior
+        travarInicial(el, temValor(r));
+        if (forcar || el.value === '' || el.dataset.auto === '1' || el.readOnly) { el.value = temValor(r) ? String(Number(r)) : ''; el.dataset.auto = '1'; calcularLinha(p); }
     });
 }
 
@@ -341,6 +356,7 @@ function iniciarCorrecao() {
     produtos.forEach(p => {
         const v = correcao.reg.valores?.[p] || {};
         $(`${p}-ini`).value = v.inicial ?? '';
+        travarInicial($(`${p}-ini`), temValor(v.inicial));
         definirSaida(p, Number(v.saida) || 0);
         $(`${p}-des`).value = v.descarga ?? '';
         $(`${p}-ven`).value = v.vendido ?? '';
