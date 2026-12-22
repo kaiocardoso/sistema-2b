@@ -2,7 +2,7 @@
 // Administrador lança (XML da NF-e/CT-e ou manual) → aparece "A caminho" para o posto
 // → gerente marca como recebida (data, responsável, régua antes/depois, lacres, observação).
 import { configPostos, rotulosProdutos, TOLERANCIA_ESTOQUE, unidade, diaDasVendasPelaHora } from "./config.js";
-import { estado, cargaGravada, lancarCarga, registrarDescarga, estornarRecebimento, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa, postoVisivel } from "./dados.js";
+import { estado, cargaGravada, lancarCarga, registrarDescarga, estornarRecebimento, desfazerUltimaDescarga, ultimaDescarga, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa, postoVisivel } from "./dados.js";
 import { lerXML, numeroDaChave } from "./xml-cargas.js";
 import { salvarPrecosNota } from "./compras.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
@@ -105,6 +105,7 @@ function cartao(c, { mostrarPosto }) {
             <span>Lançada em ${dataHora(c.criadoEm)}${c.editadoEm ? ` · editada em ${dataHora(c.editadoEm)}` : ''}${ultimaConfirmacao(c)}</span>
             <span class="oc-acoes">
                 ${(c.status === 'a_caminho' || c.status === 'parcial') && podeReceber() ? `<button type="button" class="botao botao-sucesso botao-mini" data-carga="receber" data-posto="${esc(c.posto)}" data-id="${esc(c.id)}">${icone('check')} ${c.status === 'parcial' ? 'Registrar o restante' : 'Registrar descarga'}</button>` : ''}
+                ${ehAdmin() && Object.keys(c.descargas || {}).length > 1 ? `<button type="button" class="botao botao-claro botao-mini" data-carga="desfazer-ultima" data-posto="${esc(c.posto)}" data-id="${esc(c.id)}">${icone('atualizar')} Desfazer última descarga</button>` : ''}
                 ${ehAdmin() && (c.status === 'recebida' || c.status === 'parcial') ? `<button type="button" class="botao botao-claro botao-mini" data-carga="estornar" data-posto="${esc(c.posto)}" data-id="${esc(c.id)}">${icone('atualizar')} Estornar recebimento</button>` : ''}
                 ${ehAdmin() && c.status !== 'cancelada' ? `<button type="button" class="botao botao-claro botao-mini" data-carga="editar" data-posto="${esc(c.posto)}" data-id="${esc(c.id)}">${icone('lapis')} Editar</button>` : ''}
                 ${ehAdmin() && c.status === 'a_caminho' ? `<button type="button" class="botao botao-perigo botao-mini" data-carga="cancelar" data-posto="${esc(c.posto)}" data-id="${esc(c.id)}">Cancelar</button>` : ''}
@@ -536,6 +537,21 @@ export function ativarCargas() {
         if (!c) return;
         if (b.dataset.carga === 'receber') abrirRecebimento(c);
         if (b.dataset.carga === 'editar') abrirEdicao(c);
+        if (b.dataset.carga === 'desfazer-ultima') {
+            const [, d] = ultimaDescarga(c);
+            const itens = Object.entries(d.itens || {}).filter(([, v]) => Number(v) > 0).map(([p, v]) => `${rotulosProdutos[p] || p} ${num(v)} L`).join(', ') || 'nada descarregado aqui';
+            const transf = Object.values(d.transferencias || {});
+            const quando = String(d.data || '').replace(/^(\d{4})-(\d{2})-(\d{2})[T ]?(\d{2}:\d{2})?.*$/, (_, a, m, dd, h) => `${dd}/${m}/${a}${h ? ' às ' + h : ''}`);
+            if (!await confirmar('Desfazer última descarga', `Desfazer só a última descarga da ${c.numero ? 'NF ' + c.numero : 'carga'} (${c.posto}): ${itens}, registrada para ${quando}${d.porNome ? ' por ' + d.porNome : ''}${transf.length ? `, e o(s) empréstimo(s) criado(s) nela` : ''}?\n\nAs descargas anteriores continuam. A nota fica "parcial" e o restante pode ser registrado de novo com a data certa.`, 'Desfazer', true)) return;
+            await comEspera(b, async () => {
+                try {
+                    await desfazerUltimaDescarga(c.posto, c);
+                    registrarLog('carga', `Desfez a última descarga da carga ${c.numero ? 'NF ' + c.numero + ' ' : ''}de ${c.posto}: ${itens} (${quando})`);
+                    aviso('Última descarga desfeita. As anteriores continuam.');
+                    recarregar();
+                } catch (err) { aviso('Não foi possível desfazer: ' + err.message, 'erro'); }
+            });
+        }
         if (b.dataset.carga === 'estornar') {
             const transf = Object.values(c.descargas || {}).flatMap(d => Object.values(d.transferencias || {}));
             const motivo = await pedirTexto('Estornar recebimento', `A carga ${c.numero ? 'NF ' + c.numero + ' ' : ''}de ${c.posto} volta para "a caminho" e as descargas registradas são desfeitas${transf.length ? `, junto com ${transf.length} empréstimo(s) criado(s) nelas` : ''}.`, 'Motivo (ex.: registrei 62 mil mas só descarregou 45 mil)', 'Estornar');

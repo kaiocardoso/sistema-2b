@@ -511,6 +511,24 @@ export async function estornarRecebimento(posto, carga, motivo) {
     await update(ref(db), mudancas);
 }
 
+// Desfaz só a última descarga registrada (administrador): as anteriores ficam. A nota volta para "parcial".
+export const ultimaDescarga = (carga) => Object.entries(carga.descargas || {}).sort((a, b) => (Number(a[1].em) || 0) - (Number(b[1].em) || 0) || a[0].localeCompare(b[0])).at(-1);
+export async function desfazerUltimaDescarga(posto, carga) {
+    const ult = ultimaDescarga(carga);
+    if (!ult) throw new Error('A nota não tem descarga');
+    const [chave, d] = ult;
+    const descargas = { ...carga.descargas }; delete descargas[chave];
+    const resta = Object.keys(descargas).length;
+    const { id, posto: _p, recebimento, ...resto } = carga;
+    const nova = { ...resto, descargas, status: resta ? 'parcial' : 'a_caminho', editadoEm: serverTimestamp() };
+    if (!resta) delete nova.descargas;
+    else if (recebimento) nova.recebimento = recebimento;
+    const m = { [`${CAMINHO.cargas}/${posto}/${id}`]: nova, ...trocaEntradas(posto, id, carga, { ...carga, ...nova }) };
+    Object.values(d.transferencias || {}).forEach(t => { if (t.emprestimo) m[`${CAMINHO.emprestimos}/${t.emprestimo}`] = null; });
+    await update(ref(db), m);
+    return d;
+}
+
 // Dados para gravar um empréstimo (mesmo formato do formulário de empréstimos)
 export function dadosEmprestimo({ data, origem, destino, produto, volume }) {
     const timestamp = Date.now() + Math.floor(Math.random() * 1000);
