@@ -55,8 +55,12 @@ export const TURNOS = [
 export const TURNOS_POSTO = {
     "POSTO CARIPARE": [{ n: 1, ini: 6, fim: 20, unico: true }],
     "GOMES SERPA": [{ n: 1, ini: 6, fim: 20, unico: true }],
-    "POSTO FLEX": [{ n: 1, ini: 6, fim: 22, unico: true }]
+    "POSTO FLEX": [{ n: 1, ini: 6, fim: 22, unico: true }],
+    // escala 12x36 (desde 22/12/2026): fechamentos às 06:00, 18:00 e 00:00
+    "POSTO DIVISA": TURNOS_12X36(),
+    "POSTO URUCUIA": TURNOS_12X36()
 };
+function TURNOS_12X36() { return [{ n: 1, ini: 0, fim: 6 }, { n: 2, ini: 6, fim: 18 }, { n: 3, ini: 18, fim: 24 }]; }
 export const turnosDo = (posto) => TURNOS_POSTO[posto] || TURNOS;
 
 // Evolução do estoque começa neste dia (quando todos os postos já usavam o sistema)
