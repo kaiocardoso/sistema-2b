@@ -1,5 +1,5 @@
 // Preço de compra: cada nota comprada (Shell/Raízen) comparada com o preço da bandeira branca do mesmo dia.
-// Diferença por litro até LIMITE_DIF_LITRO é aceitável; acima disso fica em vermelho.
+// Diferença positiva (Shell mais cara que a bandeira branca) fica em vermelho; negativa, em verde.
 import { db, ref, get, set, update, serverTimestamp, auth, CAMINHO } from "./firebase.js";
 import { configPostos, rotulosProdutos } from "./config.js";
 import { estado, buscarCargas, registrarLog, postosVisiveis } from "./dados.js";
@@ -7,7 +7,7 @@ import { lerXML } from "./xml-cargas.js";
 import { $, esc, num, hojeISO, dataBR, aviso, comEspera, confirmar, janela } from "./util.js";
 import { icone } from "./icones.js";
 
-export const LIMITE_DIF_LITRO = 0.07;
+export const LIMITE_DIF_LITRO = 0;   // sem limite de tolerância: só o sinal da diferença
 export const PRODUTOS_COMPRA = ['s10', 's500', 'comum', 'vpower', 'etanol'];
 
 const reais = (v) => (v < 0 ? '−' : '') + 'R$ ' + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -130,9 +130,9 @@ export function resumoComparativo(linhas) {
 }
 
 export function textoComparativo(linhas, res, mes, posto = '', comparadoCom = 'menor preço do dia entre as distribuidoras') {
-    const L = [`💲 *PREÇO DE COMPRA × BANDEIRA BRANCA*`, `📅 ${nomeMes(mes)}${posto ? ' · ' + posto : ' · Rede 2B'}`, `Comparado com: ${comparadoCom}`, `Limite aceitável: até ${(LIMITE_DIF_LITRO * 100).toLocaleString('pt-BR')} centavos por litro`, ''];
+    const L = [`💲 *PREÇO DE COMPRA × BANDEIRA BRANCA*`, `📅 ${nomeMes(mes)}${posto ? ' · ' + posto : ' · Rede 2B'}`, `Comparado com: ${comparadoCom}`, ''];
     L.splice(4, 0, 'Shell sem o custo do prazo e sem o acréscimo do aditivo (produto comum × produto comum)');
-    res.porProduto.forEach(x => L.push(`⛽ *${rotulosProdutos[x.produto]}*: ${num(x.litros)} L · Shell ${reais(x.total)} · bandeira branca ${reais(x.totalBB)} · *diferença ${reais(x.dif)}* (${centavos(x.difL)})${x.acima ? ` 🔴 ${x.acima} compra${x.acima > 1 ? 's' : ''} acima do limite` : ' 🟢'}`));
+    res.porProduto.forEach(x => L.push(`⛽ *${rotulosProdutos[x.produto]}*: ${num(x.litros)} L · Shell ${reais(x.total)} · bandeira branca ${reais(x.totalBB)} · *diferença ${reais(x.dif)}* (${centavos(x.difL)}) ${x.dif > 0 ? '🔴' : '🟢'}`));
     L.push('', `*Total*: Shell ${reais(res.total)} (nas notas ${reais(res.totalNota)}) · bandeira branca ${reais(res.totalBB)} · *diferença ${reais(res.dif)}* (${centavos(res.difL)})`);
     if (res.semBB) L.push(`⚠️ ${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem preço da bandeira branca do dia (fora da conta)`);
     return L.join('\n');
@@ -142,7 +142,7 @@ const csvNum = (v, d = 2) => v === null || v === undefined || Number.isNaN(v) ? 
 export function csvComparativo(linhas, nomeDist = (id) => id || '') {
     const cab = ['Data', 'Posto', 'NF', 'Fornecedor', 'Produto', 'Aditivado', 'Litros', 'Preço da nota R$/L', 'Dias de prazo', 'Desconto prazo R$/L', 'Desconto aditivo R$/L', 'Desconto custo de operação R$/L', 'Preço Shell ajustado R$/L', 'Total Shell ajustado R$', 'Distribuidora bandeira branca', 'Preço bandeira branca R$/L', 'Total bandeira branca R$', 'Diferença R$', 'Diferença R$/L', 'Situação'];
     const lin = linhas.map(l => [dataBR(l.dia), l.posto, l.numero, l.fornecedor, rotulosProdutos[l.produto], l.aditivado === null || l.aditivado === undefined ? 'sem XML' : l.aditivado ? 'sim' : 'não', l.litros, csvNum(l.unitNota, 4), l.aj ? l.aj.dias : '', csvNum(l.aj?.prazo, 4), csvNum(l.aj?.aditivo, 4), csvNum(l.aj?.operacao, 4), csvNum(l.unit, 4), csvNum(l.total), l.dist ? nomeDist(l.dist) : '', csvNum(l.bb, 4), csvNum(l.totalBB), csvNum(l.dif), csvNum(l.difL, 4),
-        l.semPreco ? 'Sem preço (reimportar XML)' : !l.bb ? 'Sem preço bandeira branca do dia' : l.acima ? 'Acima de 7 centavos' : 'Aceitável']);
+        l.semPreco ? 'Sem preço (reimportar XML)' : !l.bb ? 'Sem preço bandeira branca do dia' : l.dif > 0 ? 'Shell mais cara' : 'Shell mais barata ou igual']);
     return [cab, ...lin].map(r => r.map(c => { const s = String(c ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\r\n');
 }
 
@@ -443,7 +443,6 @@ function desenhar() {
         ? card('Shell ajustado', reais(res.total), `nas notas ${reais(res.totalNota)} · ${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}`)
         + card('Se fosse bandeira branca', reais(res.totalBB), 'mesma data e mesma quantidade')
         + card('Diferença', reais(res.dif), `${centavos(res.difL)} na média`, res.difL > LIMITE_DIF_LITRO)
-        + card('Acima de 7 centavos', String(res.acima), res.acima ? 'compras fora do aceitável' : 'todas dentro do aceitável', res.acima > 0)
         : '';
     const avisos = [];
     const dl = distDaLinha();
@@ -461,7 +460,7 @@ function desenhar() {
             ${l.semPreco ? `<td colspan="5" class="compra-falta">importe o XML de novo para separar o preço de cada produto</td>`
             : `<td>${reaisL(l.unit)}${detalheAjuste(l)}</td><td>${reais(l.total)}</td><td>${campoBB(l, dl)}</td>${l.bb ? `<td>${reais(l.totalBB)}</td><td class="${l.acima ? 'compra-acima' : 'compra-ok'}">${reais(l.dif)}<small>${centavos(l.difL)}</small></td>` : `<td colspan="2" class="compra-falta">${dl ? 'digite o preço da bandeira branca' : 'sem preço da bandeira branca'}</td>`}`}</tr>`).join('')}
         </tbody></table></div>
-        <p class="legenda-compras"><span class="compra-ok">■ até 7 centavos por litro: aceitável</span> <span class="compra-acima">■ acima de 7 centavos: não aceitável</span></p>`
+        <p class="legenda-compras"><span class="compra-ok">■ Shell mais barata</span> <span class="compra-acima">■ Shell mais cara</span></p>`
         : `<p class="dica">Nenhuma compra lançada em ${nomeMes(mes)}${posto ? ' para ' + esc(posto) : ''}.</p>`;
 }
 
@@ -523,18 +522,18 @@ function imprimirRelatorio(modo = 'detalhado') {
     const com = linhas.filter(l => l.bb);
     const classe = (difL) => difL > LIMITE_DIF_LITRO ? 'cp-acima' : 'cp-ok';
     const contra = comparar === 'menor' ? 'menor preço do dia entre as distribuidoras' : nomeDist(comparar);
-    const linhaTot = (rot, x) => `<tr><td>${rot}</td><td>${num(x.litros)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${classe(x.difL)}">${reais(x.dif)}</td><td class="${classe(x.difL)}"><b>${centavos(x.difL)}</b></td><td class="${classe(x.difL)}">${pctTxt(x.pct)}</td><td class="centro">${x.acima ? `<span class="cp-tag">${x.acima} de ${x.n}</span>` : `<span class="cp-tag ok">0 de ${x.n}</span>`}</td></tr>`;
-    const cab = `<thead><tr><th></th><th>Litros</th><th>Shell ajustado</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th><th>%</th><th class="centro">Acima de 7 ¢</th></tr></thead>`;
-    const totalLinha = `<tr class="cp-total"><td>Total</td><td>${num(res.litros)}</td><td>${reais(res.total)}</td><td>${reais(res.totalBB)}</td><td class="${classe(res.difL)}">${reais(res.dif)}</td><td class="${classe(res.difL)}"><b>${centavos(res.difL)}</b></td><td class="${classe(res.difL)}">${pctTxt(res.pct)}</td><td class="centro">${res.acima} de ${res.comparadas}</td></tr>`;
+    const linhaTot = (rot, x) => `<tr><td>${rot}</td><td>${num(x.litros)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${classe(x.difL)}">${reais(x.dif)}</td><td class="${classe(x.difL)}"><b>${centavos(x.difL)}</b></td><td class="${classe(x.difL)}">${pctTxt(x.pct)}</td></tr>`;
+    const cab = `<thead><tr><th></th><th>Litros</th><th>Shell ajustado</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th><th>%</th></tr></thead>`;
+    const totalLinha = `<tr class="cp-total"><td>Total</td><td>${num(res.litros)}</td><td>${reais(res.total)}</td><td>${reais(res.totalBB)}</td><td class="${classe(res.difL)}">${reais(res.dif)}</td><td class="${classe(res.difL)}"><b>${centavos(res.difL)}</b></td><td class="${classe(res.difL)}">${pctTxt(res.pct)}</td></tr>`;
     const area = document.createElement('div');
     area.id = 'relatorio-impressao';
     area.className = 'cp-impressao';
     const piores = com.filter(l => l.acima).sort((a, b) => b.difL - a.difL);
-    const blocoAcima = piores.length ? `<h3>Compras acima de 7 centavos (${piores.length})</h3>
+    const blocoAcima = piores.length ? `<h3>Maiores diferenças: Shell mais cara (${piores.length})</h3>
         <table class="cp-tab cp-det"><thead><tr><th>Dia</th><th>Posto</th><th>Produto</th><th>Litros</th><th>Shell ajustado R$/L</th><th>Bandeira branca R$/L</th><th>Diferença ¢/L</th><th>Diferença R$</th></tr></thead><tbody>
         ${piores.slice(0, 15).map(l => `<tr class="cp-linha-acima"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unit)}<small>nota ${reaisL(l.unitNota)}</small></td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="cp-acima"><b>${centavos(l.difL)}</b></td><td class="cp-acima">${reais(l.dif)}</td></tr>`).join('')}
         </tbody></table>${piores.length > 15 ? `<p class="obs">E mais ${piores.length - 15}: veja o relatório detalhado.</p>` : ''}`
-        : `<h3>Compras acima de 7 centavos</h3><p class="cp-tudo-ok">Nenhuma compra passou de 7 centavos por litro neste período.</p>`;
+        : `<h3>Maiores diferenças</h3><p class="cp-tudo-ok">Nenhuma compra da Shell saiu mais cara que a bandeira branca neste período.</p>`;
     area.innerHTML = `<style>@page { size: A4 ${resumido ? 'portrait' : 'landscape'}; margin: 10mm; }</style>
         <header><img src="img/logo-2b.png" alt=""><div><h1>Preço de compra × bandeira branca</h1><p>${resumido ? 'Resumo · ' : 'Detalhado · '}${posto ? esc(posto) : 'Rede 2B · todos os postos'} · ${nomeMes(mes)}</p></div>
             <div class="periodo"><span>Comparado com</span><b>${esc(contra)}</b></div></header>
@@ -542,7 +541,6 @@ function imprimirRelatorio(modo = 'detalhado') {
             <div><span>Shell ajustado</span><b>${reais(res.total)}</b><small>nas notas ${reais(res.totalNota)} · ${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}</small></div>
             <div><span>Se fosse bandeira branca</span><b>${reais(res.totalBB)}</b><small>mesma data e mesma quantidade</small></div>
             <div class="${res.difL > LIMITE_DIF_LITRO ? 'alerta' : 'bom'}"><span>Diferença</span><b>${reais(res.dif)}</b><small><b>${centavos(res.difL)}</b> · ${pctTxt(res.pct)} sobre a bandeira branca</small></div>
-            <div class="${res.acima ? 'alerta' : 'bom'}"><span>Acima de 7 centavos</span><b>${res.acima} de ${res.comparadas}</b><small>${res.acima ? 'compras fora do aceitável' : 'todas dentro do aceitável'}</small></div>
         </div>
         <h3>Por produto</h3>
         <table class="cp-tab">${cab}<tbody>${res.porProduto.map(x => linhaTot(rotulosProdutos[x.produto], x)).join('')}${totalLinha}</tbody></table>
@@ -551,7 +549,7 @@ function imprimirRelatorio(modo = 'detalhado') {
         <table class="cp-tab cp-det"><thead><tr><th>Dia</th><th>Posto</th><th>NF</th><th>Produto</th><th>Litros</th><th>Nota R$/L</th><th>Desconto ¢/L</th><th>Shell ajustado R$/L</th><th>Bandeira branca R$/L</th><th>Diferença ¢/L</th><th>%</th><th>Diferença R$</th></tr></thead><tbody>
             ${com.map(l => `<tr class="${l.acima ? 'cp-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${esc(l.numero)}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unitNota)}</td><td>−${c1(l.aj.total)}<small>${[l.aj.prazo ? `prazo ${l.aj.dias}d` : '', l.aj.aditivo ? 'aditivo' : '', l.aj.operacao ? 'operação' : '', l.aditivado === null ? 'sem XML' : ''].filter(Boolean).join(' · ')}</small></td><td>${reaisL(l.unit)}</td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="${classe(l.difL)}"><b>${centavos(l.difL)}</b></td><td class="${classe(l.difL)}">${pctTxt(l.bb ? (l.unit - l.bb) / l.bb : 0)}</td><td class="${classe(l.difL)}">${reais(l.dif)}</td></tr>`).join('')}
         </tbody></table>`}
-        <p class="cp-legenda"><span class="cp-ok">■ até 7 centavos por litro: aceitável</span><span class="cp-acima">■ acima de 7 centavos por litro: não aceitável</span></p>
+        <p class="cp-legenda"><span class="cp-ok">■ Shell mais barata que a bandeira branca</span><span class="cp-acima">■ Shell mais cara que a bandeira branca</span></p>
         <p class="obs">Shell ajustado = preço da nota − custo do prazo (${c1(normalizarRegras(regras).centavosDia / 100)}¢ por dia) − acréscimo do aditivo (diesel ${normalizarRegras(regras).aditivo.diesel}¢, gasolina ${normalizarRegras(regras).aditivo.gasolina}¢, etanol ${normalizarRegras(regras).aditivo.etanol}¢) − custo de operação (${normalizarRegras(regras).operacao}¢), para comparar produto comum com produto comum. Diferença = Shell ajustado − bandeira branca do mesmo dia, para a mesma quantidade. Positiva: a Shell saiu mais cara; negativa: saiu mais barata. Porcentagem calculada sobre o valor da bandeira branca.${res.semBB ? ` ${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem preço da bandeira branca do dia ficaram fora da conta.` : ''}${res.semPreco ? ` ${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} sem o preço separado na nota ficaram fora.` : ''}</p>
         <footer>Gerado em ${new Date().toLocaleString('pt-BR')} · Sistema Postos 2B</footer>`;
     document.getElementById('relatorio-impressao')?.remove();
