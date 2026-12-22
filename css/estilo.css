@@ -683,7 +683,8 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .oc-solucao .icone { width: 15px; height: 15px; margin-top: 2px; }
 .oc-rodape { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px dashed var(--borda); padding-top: 8px; }
 .oc-rodape > span:first-child { font-size: .75rem; color: var(--texto-2); font-weight: 600; }
-.oc-acoes { display: flex; gap: 6px; }
+.oc-acoes { display: flex; gap: 6px; flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 640px) { .oc-acoes { width: 100%; } .oc-acoes .botao { flex: 1 1 calc(50% - 6px); justify-content: center; min-width: 0; } }
 
 /* ---------------- Abas do painel do gestor ---------------- */
 .fora-aba { display: none !important; }
