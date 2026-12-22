@@ -80,7 +80,7 @@ export async function comEspera(botao, tarefa) {
     finally { botao.disabled = false; botao.classList.remove('esperando'); }
 }
 
-function janela(html, aoClicar) {
+export function janela(html, aoClicar) {
     const fundo = document.createElement('div');
     fundo.className = 'janela-fundo janela-dinamica';
     fundo.innerHTML = `<div class="janela janela-pequena" role="dialog" aria-modal="true">${html}</div>`;

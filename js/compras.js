@@ -4,7 +4,7 @@ import { db, ref, get, set, update, serverTimestamp, auth, CAMINHO } from "./fir
 import { configPostos, rotulosProdutos } from "./config.js";
 import { estado, buscarCargas, registrarLog, postosVisiveis } from "./dados.js";
 import { lerXML } from "./xml-cargas.js";
-import { $, esc, num, hojeISO, dataBR, aviso, comEspera, confirmar } from "./util.js";
+import { $, esc, num, hojeISO, dataBR, aviso, comEspera, confirmar, janela } from "./util.js";
 import { icone } from "./icones.js";
 
 export const LIMITE_DIF_LITRO = 0.07;
@@ -205,7 +205,7 @@ export function iniciarCompras() {
         $('bb-data').onchange = preencherFormPrecos;
         $('form-bb').onsubmit = salvarPrecosDia;
         $('form-regras').onsubmit = salvarRegras;
-        $('bb-repetir').onclick = repetirUltimo;
+        $('bb-repetir').onclick = abrirRepetirPrecos;
         $('bb-ate').max = hojeISO();
         $('form-bb').classList.toggle('oculto', !ehAdmin());
         $('compras-importar-bloco').classList.toggle('oculto', !ehAdmin());
@@ -261,18 +261,95 @@ function ultimoPrecoAntes(dist, dia) {
     return null;
 }
 
-function repetirUltimo() {
-    const dist = $('bb-dist').value, dia = $('bb-data').value;
-    if (!dist || dist === '__nova') { aviso('Escolha a distribuidora primeiro.', 'erro'); return; }
-    const u = ultimoPrecoAntes(dist, dia || hojeISO());
-    if (!u) { aviso(`${nomeDist(dist)} ainda não tem preço lançado antes de ${dataBR(dia).slice(0, 5)}.`, 'erro'); return; }
-    PRODUTOS_COMPRA.forEach(p => { $(`bb-${p}`).value = u.precos[p] ? String(u.precos[p]).replace('.', ',') : ''; });
-    // sugere repetir do dia seguinte ao último lançado até hoje
-    const seguinte = diasEntre(u.dia, hojeISO())[1];
-    if (seguinte && seguinte < dia) $('bb-data').value = seguinte;
-    if (!$('bb-ate').value || $('bb-ate').value < $('bb-data').value) $('bb-ate').value = hojeISO() > $('bb-data').value ? hojeISO() : '';
-    aviso(`Preços de ${nomeDist(dist)} de ${dataBR(u.dia).slice(0, 5)} carregados. Confira, mude o que precisar e salve.`);
-    $('bb-s10').focus();
+// Preço mais recente da distribuidora até o dia (inclusive)
+function precoVigente(dist, dia) {
+    const dias = Object.keys(precosBB).filter(d => d <= dia).sort().reverse();
+    for (const d of dias) { const x = precosDoDia(precosBB, d)[dist]; if (x && Object.keys(x).length) return { dia: d, precos: x }; }
+    return null;
+}
+
+// Plano de "repetir preços": para cada distribuidora e cada dia SEM preço no período, usa o último preço lançado antes.
+// Se no meio do período já tem um preço lançado, os dias seguintes passam a usar esse.
+export function planoRepetir(precos, dists, de, ate) {
+    const ant = precosBB; precosBB = precos;
+    try {
+        const novos = [], semBase = [];
+        dists.forEach(dist => {
+            let ultimo = ultimoPrecoAntes(dist, de);
+            diasEntre(de, ate).forEach(d => {
+                const ja = precosDoDia(precos, d)[dist];
+                if (ja && Object.keys(ja).length) { ultimo = { dia: d, precos: ja }; return; }
+                if (!ultimo) { if (!semBase.includes(dist)) semBase.push(dist); return; }
+                const v = {}; PRODUTOS_COMPRA.forEach(p => { if (ultimo.precos[p]) v[p] = ultimo.precos[p]; });
+                novos.push({ dia: d, dist, precos: v, de: ultimo.dia });
+            });
+        });
+        return { novos, semBase };
+    } finally { precosBB = ant; }
+}
+
+function abrirRepetirPrecos() {
+    const dists = listaDist();
+    if (!dists.length) { aviso('Cadastre uma distribuidora primeiro.', 'erro'); return; }
+    // sugestão: do dia seguinte ao último preço lançado (de qualquer base) até hoje
+    const ultimoDia = Object.keys(precosBB).sort().at(-1);
+    const de = ultimoDia && ultimoDia < hojeISO() ? diasEntre(ultimoDia, hojeISO())[1] : hojeISO();
+    const fundo = janela(`
+        <h3>Repetir preços</h3>
+        <p class="texto-suave">Os dias sem preço recebem o último preço lançado de cada distribuidora. Dias que já têm preço não mudam.</p>
+        <form class="pedir-campos form-repetir">
+            <div><span class="rotulo">Distribuidoras</span>
+                <div class="repetir-dists">${dists.map(([id, d]) => {
+                    const u = precoVigente(id, hojeISO());
+                    return `<label class="repetir-dist"><input type="checkbox" name="dist" value="${id}" ${u ? 'checked' : ''}> <b>${esc(d.nome)}</b> <small>${u ? `último: ${dataBR(u.dia).slice(0, 5)}` : 'sem preço'}</small></label>`;
+                }).join('')}</div>
+                <button type="button" class="botao botao-texto" data-marcar>Marcar todas</button>
+            </div>
+            <div class="grade-2">
+                <div><label class="rotulo">Do dia</label><input type="date" class="campo" name="de" value="${de}" max="${hojeISO()}"></div>
+                <div><label class="rotulo">Até o dia</label><input type="date" class="campo" name="ate" value="${hojeISO()}" max="${hojeISO()}"></div>
+            </div>
+            <p class="dica repetir-previa"></p>
+            <div class="acoes">
+                <button type="button" class="botao botao-claro" data-r="cancelar">Cancelar</button>
+                <button type="submit" class="botao botao-sucesso">Repetir preços</button>
+            </div>
+        </form>`, (e, fechar) => {
+            if (e.target === e.currentTarget || e.target.closest('[data-r="cancelar"]')) fechar();
+            if (e.target.closest('[data-marcar]')) { form.querySelectorAll('[name=dist]').forEach(c => { c.checked = true; }); previa(); }
+        });
+    const form = fundo.querySelector('form');
+    const ler = () => ({ dists: [...form.querySelectorAll('[name=dist]:checked')].map(c => c.value), de: form.elements.de.value, ate: form.elements.ate.value });
+    const previa = () => {
+        const { dists: ds, de, ate } = ler(), el = form.querySelector('.repetir-previa');
+        if (!ds.length || !de || !ate || ate < de) { el.textContent = 'Escolha as distribuidoras e os dias.'; return; }
+        const { novos, semBase } = planoRepetir(precosBB, ds, de, ate);
+        el.textContent = (novos.length ? `Vai preencher ${novos.length} dia${novos.length > 1 ? 's' : ''} sem preço.` : 'Todos esses dias já têm preço.')
+            + (semBase.length ? ` Sem preço anterior: ${semBase.map(nomeDist).join(', ')}.` : '');
+    };
+    form.addEventListener('change', previa); previa();
+    form.onsubmit = async (e) => {
+        e.preventDefault();
+        const { dists: ds, de, ate } = ler();
+        if (!ds.length) return aviso('Marque ao menos uma distribuidora.', 'erro');
+        if (!de || !ate || ate < de) return aviso('O "até o dia" tem que ser depois do "do dia".', 'erro');
+        if (ate > hojeISO()) return aviso('O "até o dia" não pode passar de hoje.', 'erro');
+        if (diasEntre(de, ate).at(-1) !== ate) return aviso('No máximo 62 dias de uma vez.', 'erro');
+        const { novos } = planoRepetir(precosBB, ds, de, ate);
+        if (!novos.length) return aviso('Nada para preencher: esses dias já têm preço.', 'erro');
+        await comEspera(e.submitter, async () => {
+            try {
+                const mud = {};
+                novos.forEach(n => { mud[`${CAMINHO.precosBB}/${n.dia}/${n.dist}`] = { ...n.precos, em: serverTimestamp(), por: auth.currentUser.email }; });
+                await update(ref(db), mud);
+                novos.forEach(n => { precosBB[n.dia] = { ...(precosBB[n.dia] || {}), [n.dist]: n.precos }; });
+                registrarLog('compras', `Repetiu preços da bandeira branca de ${dataBR(de)} a ${dataBR(ate)} (${novos.length} dias): ${[...new Set(novos.map(n => nomeDist(n.dist)))].join(', ')}`);
+                fundo.classList.add('fechando'); setTimeout(() => fundo.remove(), 200);
+                aviso(`Preços repetidos em ${novos.length} dia${novos.length > 1 ? 's' : ''}!`);
+                desenharPrecos(); desenhar();
+            } catch (err) { console.error(err); aviso('Não foi salvo: ' + (err.code || err.message), 'erro'); }
+        });
+    };
 }
 
 async function salvarPrecosDia(e) {

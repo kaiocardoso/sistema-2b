@@ -1179,3 +1179,8 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .janela-dinamica .janela p.texto-suave { white-space: pre-line; max-height: 60vh; overflow: auto; }
 .campo.campo-auto { background: #f1eee8; color: #4a4540; cursor: not-allowed; border-style: dashed; }
 .campo.campo-auto:focus { outline: none; box-shadow: none; }
+
+.repetir-dists { display: grid; gap: 6px; margin: 6px 0; max-height: 40vh; overflow: auto; }
+.repetir-dist { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--borda, #e4ded4); border-radius: 10px; cursor: pointer; }
+.repetir-dist small { margin-left: auto; color: #7a736b; }
+.repetir-previa { font-weight: 600; }
