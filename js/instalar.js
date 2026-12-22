@@ -57,6 +57,38 @@ export async function instalar() {
 // ---------- Atualizar o sistema sem fechar e abrir o app ----------
 const versaoAoAbrir = navigator.serviceWorker && navigator.serviceWorker.controller ? navigator.serviceWorker.controller.scriptURL : null;
 
+// O que a pessoa digitou e ainda não salvou: campos mexidos à mão que continuam preenchidos na tela
+const mexidos = new Set();
+let ultimoToque = 0;
+document.addEventListener('input', (e) => { if (e.isTrusted && e.target.matches?.('input, textarea, select')) { mexidos.add(e.target); ultimoToque = Date.now(); } }, true);
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, () => { ultimoToque = Date.now(); }, true));
+function ocupado() {
+    if (document.querySelector('.janela-dinamica')) return true;                 // janela aberta (confirmação, formulário)
+    if (Date.now() - ultimoToque < 60 * 1000) return true;                          // mexeu na tela há menos de 1 minuto
+    const a = document.activeElement;
+    if (a && a.matches?.('input, textarea, select') && !a.readOnly) return true;   // está com o cursor num campo
+    for (const el of mexidos) {
+        if (!el.isConnected) { mexidos.delete(el); continue; }
+        if (el.type === 'checkbox' || el.type === 'radio' || el.type === 'search' || el.type === 'file') continue;
+        if (String(el.value || '').trim() !== '') return true;                       // digitou e ainda não salvou
+        mexidos.delete(el);
+    }
+    return !!document.querySelector('#cargas-rascunhos .carga-editor');             // nota importada esperando lançar
+}
+
+// Versão nova publicada: atualiza sozinho assim que a pessoa não estiver no meio de um lançamento
+let esperandoAtualizar = false;
+export function atualizarQuandoPuder() {
+    if (esperandoAtualizar) return;
+    esperandoAtualizar = true;
+    const tentar = () => {
+        if (ocupado()) return setTimeout(tentar, 20 * 1000);
+        aviso('Sistema atualizado. Recarregando…');
+        setTimeout(() => { if (!ocupado()) location.reload(); else { esperandoAtualizar = false; atualizarQuandoPuder(); } }, 2500);
+    };
+    tentar();
+}
+
 function marcarVersaoNova() {
     document.querySelectorAll('[data-acao="atualizar-sistema"]').forEach(b => {
         b.classList.add('tem-versao-nova');
@@ -73,10 +105,10 @@ function vigiarVersaoNova(reg) {
         if (!novo) return;
         novo.addEventListener('statechange', () => {
             // só avisa se já havia uma versão rodando (primeira instalação não conta)
-            if ((novo.state === 'installed' || novo.state === 'activated') && versaoAoAbrir) marcarVersaoNova();
+            if (novo.state === 'activated' && versaoAoAbrir) { marcarVersaoNova(); atualizarQuandoPuder(); }
         });
     });
-    setInterval(conferir, 5 * 60 * 1000);
+    setInterval(conferir, 2 * 60 * 1000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') conferir(); });
 }
 
