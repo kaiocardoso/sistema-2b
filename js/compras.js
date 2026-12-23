@@ -15,6 +15,7 @@ export const ACRESCIMO_SHELL = 0.07;
 // Base pela chave da NF-e (posições 7 a 20 = CNPJ de quem emitiu): cada base da Raízen tem um CNPJ
 export const BASES_POR_CNPJ = { '33453598012563': 'LUIS EDUARDO MAGALHAES/BA', '33453598019304': 'BRASILIA/DF' };
 // Bases usadas no comparativo. A cidade da nota (ou da distribuidora) é trazida para uma delas.
+export const BASE_LEM = 'LUIS EDUARDO MAGALHAES/BA';
 export const BASES = ['LUIS EDUARDO MAGALHAES/BA', 'BRASILIA/DF', 'GOIANIA/GO', 'SALVADOR/BA', 'SAO LUIS/MA', 'SUAPE/PE'];
 const ROTULO_BASE = { 'LUIS EDUARDO MAGALHAES/BA': 'LEM/BA (e Barreiras)', 'BRASILIA/DF': 'Brasília/DF', 'GOIANIA/GO': 'Goiânia/GO', 'SALVADOR/BA': 'Salvador/BA', 'SAO LUIS/MA': 'São Luís/MA', 'SUAPE/PE': 'Suape/PE' };
 export function baseCanonica(b) {
@@ -74,10 +75,11 @@ export function precosDoDia(precosBB, dia) {
 export function precoBB(precosBB, dia, produto, comparar = 'menor', base = '', baseDaDist = () => '') {
     const dd = precosDoDia(precosBB, dia);
     if (comparar !== 'menor' && comparar !== 'base') return dd[comparar]?.[produto] ? { preco: dd[comparar][produto], dist: comparar } : null;
-    if (comparar === 'base' && !base) return null;
+    // Só a Shell de LEM é comparada só com a bandeira branca de LEM (e Barreiras); as outras bases comparam com todas
+    const soLEM = comparar === 'base' && baseCanonica(base) === BASE_LEM;
     let m = null;
     Object.entries(dd).forEach(([dist, x]) => {
-        if (comparar === 'base' && baseCanonica(baseDaDist(dist)) !== baseCanonica(base)) return;
+        if (soLEM && baseCanonica(baseDaDist(dist)) !== BASE_LEM) return;
         if (x[produto] && (!m || x[produto] < m.preco)) m = { preco: x[produto], dist };
     });
     return m;
@@ -135,7 +137,7 @@ export function montarComparativo(cargas, compras, precosBB, mes, posto = '', co
             const baseShell = baseDaNota(c, cp, aprendidas);
             const pb = precoBB(precosBB, c.dataEmissao, produtoBB(p), comparar, baseShell, baseDaDist);
             const bb = pb ? pb.preco : null;
-            const linha = { ...base, totalNota: total, unitNota, total: unit * base.litros, unit, aj, aditivado, bb, dist: pb?.dist || null, base: baseShell, ...(comparar === 'base' && !baseShell ? { semBase: true } : {}) };
+            const linha = { ...base, totalNota: total, unitNota, total: unit * base.litros, unit, aj, aditivado, bb, dist: pb?.dist || null, base: baseShell };
             // diferença sempre sobre o preço Shell AJUSTADO (sem prazo, aditivo e operação), igual à coluna "Pago"
             if (bb) { linha.totalBB = bb * base.litros; linha.dif = linha.total - linha.totalBB; linha.difL = unit - bb; linha.acima = linha.difL > LIMITE_DIF_LITRO + 1e-9; }
             linhas.push(linha);
@@ -198,7 +200,7 @@ export const nomeBase = (b) => !b ? 'sem base' : ROTULO_BASE[baseCanonica(b)] ||
 const basesShell = () => [...new Set([...BASES, ...Object.values(compras).map(c => baseCanonica(c.base))].filter(Boolean))];
 // distribuidora em que o preço digitado na linha é gravado
 const distDaLinha = () => { const c = comparando(); if (c !== 'menor' && c !== 'base') return c; const l = listaDist(); return l.length === 1 ? l[0][0] : null; };
-const textoContra = (c) => c === 'base' ? 'menor preço do dia na mesma base da Shell' : c === 'menor' ? 'menor preço do dia entre as distribuidoras (todas as bases)' : nomeDist(c);
+const textoContra = (c) => c === 'base' ? 'Shell de LEM × bandeira branca de LEM/Barreiras; demais bases × menor preço do dia' : c === 'menor' ? 'menor preço do dia entre as distribuidoras (todas as bases)' : nomeDist(c);
 const ehAdmin = () => estado.perfil?.papel === 'admin';
 export const podeVerCompras = () => ehAdmin();   // só o administrador vê esta aba
 
@@ -218,7 +220,7 @@ async function carregarBase(forcar = false) {
 function opcoesDistribuidoras() {
     const l = listaDist();
     const sel = $('compras-comparar'), atual = sel.value || 'base';
-    sel.innerHTML = `<option value="base">Menor preço do dia na mesma base da Shell</option><option value="menor">Menor preço do dia (todas as bases)</option>` + l.map(([id, d]) => `<option value="${id}">${esc(d.nome)}${d.base ? ' · ' + esc(nomeBase(d.base)) : ''}</option>`).join('');
+    sel.innerHTML = `<option value="base">LEM só com LEM/Barreiras; as outras bases com o menor preço do dia</option><option value="menor">Menor preço do dia (todas as bases)</option>` + l.map(([id, d]) => `<option value="${id}">${esc(d.nome)}${d.base ? ' · ' + esc(nomeBase(d.base)) : ''}</option>`).join('');
     // padrão: por base, assim que alguma distribuidora tiver base escolhida
     const temBase = l.some(([, d]) => d.base);
     sel.value = sel.dataset.escolhido && [...sel.options].some(o => o.value === atual) ? atual : (temBase ? 'base' : 'menor');
@@ -233,7 +235,7 @@ function opcoesDistribuidoras() {
 function desenharBases() {
     const el = $('bb-bases'); if (!el) return;
     const bs = basesShell(), l = listaDist();
-    el.innerHTML = !l.length ? '' : `<p class="dica">${bs.length ? 'Escolha a base de cada distribuidora. Cada compra da Shell é comparada só com as distribuidoras da mesma base.' : 'Ainda não há base da Shell: importe os XMLs das notas (botão "Importar XML" acima) para o sistema saber de que base saiu cada compra.'}</p>
+    el.innerHTML = !l.length ? '' : `<p class="dica">${bs.length ? 'Marque as distribuidoras de LEM e Barreiras como LEM/BA. As compras da Shell de LEM são comparadas só com elas; as compras de outras bases são comparadas com o menor preço do dia entre todas.' : 'Ainda não há base da Shell: importe os XMLs das notas (botão "Importar XML" acima) para o sistema saber de que base saiu cada compra.'}</p>
         <div class="bases-lista">${l.map(([id, d]) => `<label class="base-linha"><b>${esc(d.nome)}</b>
             <select class="campo" data-base-dist="${id}"><option value="">Sem base</option>${[...new Set([...bs, baseCanonica(d.base)].filter(Boolean))].map(b => `<option value="${esc(b)}" ${baseCanonica(d.base) === b ? 'selected' : ''}>${esc(nomeBase(b))}</option>`).join('')}</select></label>`).join('')}</div>`;
 }
@@ -548,7 +550,7 @@ function desenhar() {
     else if (res.semBB) avisos.push(dl ? `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca: digite o preço de ${nomeDist(dl)} na coluna "B. branca R$/L" da linha (vale para o produto naquele dia).`
         : `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca. Para digitar na linha, escolha a distribuidora em "Comparar com"; ou lance o dia em "Preço da bandeira branca".`);
     if (res.semBaseShell) avisos.push(`${res.semBaseShell} compra${res.semBaseShell > 1 ? 's' : ''} sem a base da Shell: a nota foi lançada sem XML ou é de uma base nova. Importe o XML de uma delas no botão "Importar XML" aqui embaixo (as outras da mesma base passam a ser reconhecidas sozinhas). Enquanto isso ficam fora da conta.`);
-    const basesSemDist = [...new Set(linhas.filter(l => !l.bb && l.base && !l.semPreco).map(l => l.base))].filter(b => !listaDist().some(([, d]) => baseCanonica(d.base) === b));
+    const basesSemDist = [...new Set(linhas.filter(l => !l.bb && l.base === BASE_LEM && !l.semPreco).map(l => l.base))].filter(b => !listaDist().some(([, d]) => baseCanonica(d.base) === b));
     if (comparar === 'base' && basesSemDist.length) avisos.push(`Nenhuma distribuidora cadastrada na base ${basesSemDist.map(nomeBase).join(', ')}: escolha a base das distribuidoras em "Preço da bandeira branca".`);
     if (res.semAditivoVerificado) avisos.push(`${res.semAditivoVerificado} compra${res.semAditivoVerificado > 1 ? 's' : ''} sem o XML guardado: não dá para saber se o produto é aditivado, então só o prazo foi descontado. Importe de novo o XML dessas notas (em Cargas) para conferir.`);
     if (res.semPreco) avisos.push(`${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} de notas com mais de um produto, lançadas antes de 10/12, sem o preço de cada um. O sistema só passou a guardar o preço por produto agora: importe de novo o XML dessas notas (em Cargas ou aqui embaixo). A carga não é lançada de novo, só o preço é guardado.`);
