@@ -444,7 +444,7 @@ function desenhar() {
     $('compras-cards').innerHTML = res.comparadas
         ? card('Shell ajustado', reais(res.total), `nas notas ${reais(res.totalNota)} · ${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}`)
         + card('Se fosse bandeira branca', reais(res.totalBB), 'mesma data e mesma quantidade')
-        + card('Diferença', reais(res.dif), `${centavos(res.difL)} na média`, res.difL > LIMITE_DIF_LITRO)
+        + card('Diferença do produto', reais(res.dif), `${centavos(res.difL)} na média · pela nota, sem descontar prazo, aditivo e operação: ${reais(res.totalNota - res.totalBB)}`, res.difL > LIMITE_DIF_LITRO)
         : '';
     const avisos = [];
     const dl = distDaLinha();
@@ -542,7 +542,7 @@ function imprimirRelatorio(modo = 'detalhado') {
         <div class="cp-cards">
             <div><span>Shell ajustado</span><b>${reais(res.total)}</b><small>nas notas ${reais(res.totalNota)} · ${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}</small></div>
             <div><span>Se fosse bandeira branca</span><b>${reais(res.totalBB)}</b><small>mesma data e mesma quantidade</small></div>
-            <div class="${res.difL > LIMITE_DIF_LITRO ? 'alerta' : 'bom'}"><span>Diferença</span><b>${reais(res.dif)}</b><small><b>${centavos(res.difL)}</b> · ${pctTxt(res.pct)} sobre a bandeira branca</small></div>
+            <div class="${res.difL > LIMITE_DIF_LITRO ? 'alerta' : 'bom'}"><span>Diferença do produto</span><b>${reais(res.dif)}</b><small><b>${centavos(res.difL)}</b> · ${pctTxt(res.pct)} sobre a bandeira branca<br>pela nota, sem descontos: ${reais(res.totalNota - res.totalBB)}</small></div>
         </div>
         <h3>Por produto</h3>
         <table class="cp-tab">${cab}<tbody>${res.porProduto.map(x => linhaTot(rotulosProdutos[x.produto], x)).join('')}${totalLinha}</tbody></table>
