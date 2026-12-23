@@ -83,7 +83,8 @@ export function montarComparativo(cargas, compras, precosBB, mes, posto = '', co
     const linhas = [];
     cargas.forEach(c => {
         if (c.status === 'cancelada' || !c.dataEmissao?.startsWith(mes) || (posto && c.posto !== posto)) return;
-        const prods = Object.entries(c.itens || {}).filter(([p, l]) => PRODUTOS_COMPRA.includes(p) && n(l) > 0);
+        // a gasolina aditivada não entra: a bandeira branca não tem o produto e o aditivo já é tratado pelas regras
+        const prods = Object.entries(c.itens || {}).filter(([p, l]) => PRODUTOS_COMPRA.includes(p) && p !== 'vpower' && n(l) > 0);
         if (!prods.length) return;
         const cp = c.chave ? compras[c.chave] : null;
         const somaProd = cp ? Object.values(cp.itens || {}).reduce((s, x) => s + n(x.vProd), 0) : 0;
@@ -101,7 +102,8 @@ export function montarComparativo(cargas, compras, precosBB, mes, posto = '', co
             const pb = precoBB(precosBB, c.dataEmissao, produtoBB(p), comparar);
             const bb = pb ? pb.preco : null;
             const linha = { ...base, totalNota: total, unitNota, total: unit * base.litros, unit, aj, aditivado, bb, dist: pb?.dist || null };
-            if (bb) { linha.totalBB = bb * base.litros; linha.dif = total - linha.totalBB; linha.difL = unit - bb; linha.acima = linha.difL > LIMITE_DIF_LITRO + 1e-9; }
+            // diferença sempre sobre o preço Shell AJUSTADO (sem prazo, aditivo e operação), igual à coluna "Pago"
+            if (bb) { linha.totalBB = bb * base.litros; linha.dif = linha.total - linha.totalBB; linha.difL = unit - bb; linha.acima = linha.difL > LIMITE_DIF_LITRO + 1e-9; }
             linhas.push(linha);
         });
     });
@@ -550,7 +552,7 @@ function imprimirRelatorio(modo = 'detalhado') {
             ${com.map(l => `<tr class="${l.acima ? 'cp-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${esc(l.numero)}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unitNota)}</td><td>−${c1(l.aj.total)}<small>${[l.aj.prazo ? `prazo ${l.aj.dias}d` : '', l.aj.aditivo ? 'aditivo' : '', l.aj.operacao ? 'operação' : '', l.aditivado === null ? 'sem XML' : ''].filter(Boolean).join(' · ')}</small></td><td>${reaisL(l.unit)}</td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="${classe(l.difL)}"><b>${centavos(l.difL)}</b></td><td class="${classe(l.difL)}">${pctTxt(l.bb ? (l.unit - l.bb) / l.bb : 0)}</td><td class="${classe(l.difL)}">${reais(l.dif)}</td></tr>`).join('')}
         </tbody></table>`}
         <p class="cp-legenda"><span class="cp-ok">■ Shell mais barata que a bandeira branca</span><span class="cp-acima">■ Shell mais cara que a bandeira branca</span></p>
-        <p class="obs">Shell ajustado = preço da nota − custo do prazo (${c1(normalizarRegras(regras).centavosDia / 100)}¢ por dia) − acréscimo do aditivo (diesel ${normalizarRegras(regras).aditivo.diesel}¢, gasolina ${normalizarRegras(regras).aditivo.gasolina}¢, etanol ${normalizarRegras(regras).aditivo.etanol}¢) − custo de operação (${normalizarRegras(regras).operacao}¢), para comparar produto comum com produto comum. Diferença = Shell ajustado − bandeira branca do mesmo dia, para a mesma quantidade. Positiva: a Shell saiu mais cara; negativa: saiu mais barata. Porcentagem calculada sobre o valor da bandeira branca.${res.semBB ? ` ${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem preço da bandeira branca do dia ficaram fora da conta.` : ''}${res.semPreco ? ` ${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} sem o preço separado na nota ficaram fora.` : ''}</p>
+        <p class="obs">Shell ajustado = preço da nota − custo do prazo (${c1(normalizarRegras(regras).centavosDia / 100)}¢ por dia) − acréscimo do aditivo (diesel ${normalizarRegras(regras).aditivo.diesel}¢, gasolina ${normalizarRegras(regras).aditivo.gasolina}¢, etanol ${normalizarRegras(regras).aditivo.etanol}¢) − custo de operação (${normalizarRegras(regras).operacao}¢), para comparar produto comum com produto comum. Diferença = Shell ajustado − bandeira branca do mesmo dia, para a mesma quantidade. Positiva: a Shell saiu mais cara; negativa: saiu mais barata. A gasolina aditivada não entra: a bandeira branca não tem esse produto. Porcentagem calculada sobre o valor da bandeira branca.${res.semBB ? ` ${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem preço da bandeira branca do dia ficaram fora da conta.` : ''}${res.semPreco ? ` ${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} sem o preço separado na nota ficaram fora.` : ''}</p>
         <footer>Gerado em ${new Date().toLocaleString('pt-BR')} · Sistema Postos 2B</footer>`;
     document.getElementById('relatorio-impressao')?.remove();
     document.body.appendChild(area);
