@@ -196,7 +196,8 @@ export function iniciarCompras() {
         const opcoesPosto = () => { const v = $('compras-posto').value; $('compras-posto').innerHTML = `<option value="">Todos os postos${postosVisiveis().length < Object.keys(configPostos).length ? ' do filtro' : ''}</option>` + postosVisiveis().map(p => `<option>${esc(p)}</option>`).join(''); if (postosVisiveis().includes(v)) $('compras-posto').value = v; };
         opcoesPosto();
         window.addEventListener('postos2b:filtro', () => { opcoesPosto(); if (cargasCache) desenhar(); });
-        $('compras-mes').onchange = $('compras-posto').onchange = $('compras-comparar').onchange = desenhar;
+        $('compras-mes').onchange = () => { desenhar(); desenharPrecos(); };
+        $('compras-posto').onchange = $('compras-comparar').onchange = desenhar;
         $('bb-dist').onchange = () => { $('bb-nova').classList.toggle('oculto', $('bb-dist').value !== '__nova'); if ($('bb-dist').value === '__nova') $('bb-nova-nome').focus(); preencherFormPrecos(); };
         $('compras-atualizar').onclick = (e) => comEspera(e.currentTarget, async () => { await carregarBase(true); desenhar(); desenharPrecos(); });
         $('compras-csv').onclick = baixarCsv;
@@ -238,7 +239,9 @@ function preencherFormPrecos() {
 
 function desenharPrecos() {
     preencherFormPrecos();
-    const dias = Object.keys(precosBB).sort().reverse().slice(0, 15);
+    // todos os dias do mês escolhido no comparativo (antes mostrava só os 15 últimos dias)
+    const mesSel = $('compras-mes')?.value || hojeISO().slice(0, 7);
+    const dias = Object.keys(precosBB).filter(d => d.startsWith(mesSel)).sort().reverse();
     const hoje = Object.keys(precosDoDia(precosBB, hojeISO())).length;
     $('bb-resumo').textContent = hoje ? `Hoje: ${hoje} distribuidora${hoje > 1 ? 's' : ''}` : 'Falta o preço de hoje';
     $('bb-resumo').className = `chip secao-resumo ${hoje ? 'chip-verde' : 'chip-amarelo'}`;
