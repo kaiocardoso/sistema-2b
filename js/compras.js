@@ -536,6 +536,19 @@ function imprimirRelatorio(modo = 'detalhado') {
         ${piores.slice(0, 15).map(l => `<tr class="cp-linha-acima"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unit)}<small>nota ${reaisL(l.unitNota)}</small></td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="cp-acima"><b>${centavos(l.difL)}</b></td><td class="cp-acima">${reais(l.dif)}</td></tr>`).join('')}
         </tbody></table>${piores.length > 15 ? `<p class="obs">E mais ${piores.length - 15}: veja o relatório detalhado.</p>` : ''}`
         : `<h3>Maiores diferenças</h3><p class="cp-tudo-ok">Nenhuma compra da Shell saiu mais cara que a bandeira branca neste período.</p>`;
+    // Comparativo pelo preço cheio da nota, com a abertura de onde vem a diferença
+    const cheio = {};
+    com.forEach(l => {
+        const x = cheio[l.produto] ||= { litros: 0, nota: 0, bb: 0, prazo: 0, aditivo: 0, operacao: 0 };
+        x.litros += l.litros; x.nota += l.totalNota; x.bb += l.totalBB;
+        x.prazo += (l.aj?.prazo || 0) * l.litros; x.aditivo += (l.aj?.aditivo || 0) * l.litros; x.operacao += (l.aj?.operacao || 0) * l.litros;
+    });
+    const somaC = Object.values(cheio).reduce((t, x) => { Object.keys(x).forEach(k => { t[k] = (t[k] || 0) + x[k]; }); return t; }, {});
+    const linhaCheio = (rot, x, cls = '') => { const dif = x.nota - x.bb, prod = dif - x.prazo - x.aditivo - x.operacao; return `<tr class="${cls}"><td>${rot}</td><td>${num(x.litros)}</td><td>${reais(x.nota)}</td><td>${reais(x.bb)}</td><td class="${classe(dif / x.litros)}"><b>${reais(dif)}</b></td><td class="${classe(dif / x.litros)}">${centavos(dif / x.litros)}</td><td class="${classe(dif / x.litros)}">${pctTxt(x.bb ? dif / x.bb : 0)}</td><td>${reais(x.prazo)}</td><td>${reais(x.aditivo)}</td><td>${reais(x.operacao)}</td><td class="${classe(prod / x.litros)}"><b>${reais(prod)}</b></td></tr>`; };
+    const blocoCheio = `<h3>Pelo preço cheio da nota (com prazo do boleto, aditivo e custo de operação)</h3>
+        <table class="cp-tab"><thead><tr><th></th><th>Litros</th><th>Pago nas notas</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th><th>%</th><th>Prazo (boleto)</th><th>Aditivo</th><th>Operação</th><th>Produto</th></tr></thead><tbody>
+        ${PRODUTOS_COMPRA.filter(p => cheio[p]).map(p => linhaCheio(rotulosProdutos[p], cheio[p])).join('')}${linhaCheio('Total', somaC, 'cp-total')}</tbody></table>
+        <p class="obs">Diferença = pago nas notas − bandeira branca do mesmo dia. Ela se divide em: custo do prazo do boleto + acréscimo do aditivo + custo de operação + produto (o que a Shell cobrou a mais ou a menos pelo combustível em si).</p>`;
     area.innerHTML = `<style>@page { size: A4 ${resumido ? 'portrait' : 'landscape'}; margin: 10mm; }</style>
         <header><img src="img/logo-2b.png" alt=""><div><h1>Preço de compra × bandeira branca</h1><p>${resumido ? 'Resumo · ' : 'Detalhado · '}${posto ? esc(posto) : 'Rede 2B · todos os postos'} · ${nomeMes(mes)}</p></div>
             <div class="periodo"><span>Comparado com</span><b>${esc(contra)}</b></div></header>
@@ -544,7 +557,8 @@ function imprimirRelatorio(modo = 'detalhado') {
             <div><span>Se fosse bandeira branca</span><b>${reais(res.totalBB)}</b><small>mesma data e mesma quantidade</small></div>
             <div class="${res.difL > LIMITE_DIF_LITRO ? 'alerta' : 'bom'}"><span>Diferença do produto</span><b>${reais(res.dif)}</b><small><b>${centavos(res.difL)}</b> · ${pctTxt(res.pct)} sobre a bandeira branca<br>pela nota, sem descontos: ${reais(res.totalNota - res.totalBB)}</small></div>
         </div>
-        <h3>Por produto</h3>
+        ${blocoCheio}
+        <h3>Por produto (preço do produto, sem prazo, aditivo e operação)</h3>
         <table class="cp-tab">${cab}<tbody>${res.porProduto.map(x => linhaTot(rotulosProdutos[x.produto], x)).join('')}${totalLinha}</tbody></table>
         ${!posto && res.porPosto.length > 1 ? `<h3>Por posto</h3><table class="cp-tab">${cab}<tbody>${res.porPosto.map(x => linhaTot(esc(x.posto), x)).join('')}${totalLinha}</tbody></table>` : ''}
         ${resumido ? blocoAcima : `<h3>Compra a compra</h3>
