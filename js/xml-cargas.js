@@ -57,6 +57,15 @@ function precosDosItens(itens) {
     return r;
 }
 
+// Base de onde saiu o combustível: cidade/UF do emitente da nota (ex.: LUIS EDUARDO MAGALHAES/BA)
+function baseDoEmitente(doc) {
+    const end = doc.getElementsByTagName('enderEmit')[0];
+    let cidade = txt(end, 'xMun').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+    if (/^LUIS EDUARDO MAGALH/.test(cidade)) cidade = 'LUIS EDUARDO MAGALHAES';   // algumas notas vêm com o nome cortado
+    const uf = txt(end, 'UF').toUpperCase().trim();
+    return cidade ? `${cidade}${uf ? '/' + uf : ''}`.slice(0, 60) : '';
+}
+
 function lerNFe(doc) {
     const inf = doc.getElementsByTagName('infNFe')[0];
     const chave = so(inf.getAttribute('Id'));
@@ -88,6 +97,7 @@ function lerNFe(doc) {
         tipo: 'nfe', chave, numero: txt(doc.getElementsByTagName('ide')[0], 'nNF'),
         dataEmissao: dataDe(txt(doc.getElementsByTagName('ide')[0], 'dhEmi') || txt(doc.getElementsByTagName('ide')[0], 'dEmi')),
         fornecedor: txt(doc.getElementsByTagName('emit')[0], 'xNome'),
+        base: baseDoEmitente(doc),
         cnpjDestino: dest, valor: Number(txt(doc.getElementsByTagName('ICMSTot')[0], 'vNF')) || 0,
         itens, transporte: transporteNFe(doc), precos: precosDosItens(itens)
     };

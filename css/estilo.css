@@ -1191,3 +1191,8 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 @media (min-width: 760px) { #compras-cards { grid-template-columns: repeat(3, 1fr); } }
 #bb-lista { max-height: 70vh; overflow: auto; }
 .botao-texto.texto-perigo { color: var(--vermelho, #C62828); opacity: .8; }
+
+.bb-bases-bloco { margin: 14px 0; padding: 10px 14px; border: 1px solid var(--borda, #e4ded4); border-radius: 12px; background: #fff; }
+.bb-bases-bloco summary { cursor: pointer; }
+.bases-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 8px; }
+.base-linha { display: grid; gap: 4px; font-size: .9rem; }

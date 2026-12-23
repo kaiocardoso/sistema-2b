@@ -511,6 +511,9 @@
         "vNF": {
           ".validate": "newData.isNumber() && newData.val() >= 0"
         },
+        "base": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
         "em": {
           ".validate": "newData.val() === now"
         },
@@ -583,6 +586,9 @@
         },
         "ativa": {
           ".validate": "newData.isBoolean()"
+        },
+        "base": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
         },
         "em": {
           ".validate": "newData.val() === now"

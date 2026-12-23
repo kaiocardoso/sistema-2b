@@ -26,7 +26,7 @@ export async function salvarPrecosNota(d) {
     if (!Object.keys(itens).length) return false;
     await set(ref(db, `${CAMINHO.compras}/${d.chave}`), {
         posto: d.posto, numero: String(d.numero || '').slice(0, 20), dataEmissao: d.dataEmissao, fornecedor: String(d.fornecedor || '').slice(0, 120),
-        vNF: Math.round(n(d.valor) * 100) / 100, itens, em: serverTimestamp(), por: auth.currentUser.email
+        vNF: Math.round(n(d.valor) * 100) / 100, itens, ...(d.base ? { base: String(d.base).slice(0, 60) } : {}), em: serverTimestamp(), por: auth.currentUser.email
     });
     return true;
 }
@@ -45,11 +45,16 @@ export function precosDoDia(precosBB, dia) {
     return r;
 }
 // Preço usado na comparação: o da distribuidora escolhida ou o menor do dia
-export function precoBB(precosBB, dia, produto, comparar = 'menor') {
+// comparar: 'menor' (todas as distribuidoras), 'base' (só as da mesma base da nota) ou o id de uma distribuidora
+export function precoBB(precosBB, dia, produto, comparar = 'menor', base = '', baseDaDist = () => '') {
     const dd = precosDoDia(precosBB, dia);
-    if (comparar !== 'menor') return dd[comparar]?.[produto] ? { preco: dd[comparar][produto], dist: comparar } : null;
+    if (comparar !== 'menor' && comparar !== 'base') return dd[comparar]?.[produto] ? { preco: dd[comparar][produto], dist: comparar } : null;
+    if (comparar === 'base' && !base) return null;
     let m = null;
-    Object.entries(dd).forEach(([dist, x]) => { if (x[produto] && (!m || x[produto] < m.preco)) m = { preco: x[produto], dist }; });
+    Object.entries(dd).forEach(([dist, x]) => {
+        if (comparar === 'base' && baseDaDist(dist) !== base) return;
+        if (x[produto] && (!m || x[produto] < m.preco)) m = { preco: x[produto], dist };
+    });
     return m;
 }
 
@@ -79,7 +84,7 @@ const produtoBB = (p) => p === 'vpower' ? 'comum' : p;
 
 // ---------- cálculo ----------
 // Linhas do comparativo: uma por produto de cada nota do mês
-export function montarComparativo(cargas, compras, precosBB, mes, posto = '', comparar = 'menor', regras = REGRAS_PADRAO) {
+export function montarComparativo(cargas, compras, precosBB, mes, posto = '', comparar = 'menor', regras = REGRAS_PADRAO, baseDaDist = () => '') {
     const linhas = [];
     cargas.forEach(c => {
         if (c.status === 'cancelada' || !c.dataEmissao?.startsWith(mes) || (posto && c.posto !== posto)) return;
@@ -99,9 +104,10 @@ export function montarComparativo(cargas, compras, precosBB, mes, posto = '', co
             const aditivado = cp?.itens?.[p] ? !!cp.itens[p].aditivado || p === 'vpower' : (p === 'vpower' ? true : null);
             const aj = ajusteShell(regras, c.dataEmissao, p, aditivado);
             const unit = unitNota - aj.total;
-            const pb = precoBB(precosBB, c.dataEmissao, produtoBB(p), comparar);
+            const baseShell = cp?.base || c.base || '';
+            const pb = precoBB(precosBB, c.dataEmissao, produtoBB(p), comparar, baseShell, baseDaDist);
             const bb = pb ? pb.preco : null;
-            const linha = { ...base, totalNota: total, unitNota, total: unit * base.litros, unit, aj, aditivado, bb, dist: pb?.dist || null };
+            const linha = { ...base, totalNota: total, unitNota, total: unit * base.litros, unit, aj, aditivado, bb, dist: pb?.dist || null, base: baseShell, ...(comparar === 'base' && !baseShell ? { semBase: true } : {}) };
             // diferença sempre sobre o preço Shell AJUSTADO (sem prazo, aditivo e operação), igual à coluna "Pago"
             if (bb) { linha.totalBB = bb * base.litros; linha.dif = linha.total - linha.totalBB; linha.difL = unit - bb; linha.acima = linha.difL > LIMITE_DIF_LITRO + 1e-9; }
             linhas.push(linha);
@@ -122,9 +128,14 @@ export function resumoComparativo(linhas) {
         const lp = com.filter(l => l.posto === po), litros = soma(lp, 'litros'), bb = soma(lp, 'totalBB');
         return { posto: po, litros, total: soma(lp, 'total'), totalBB: bb, dif: soma(lp, 'dif'), difL: soma(lp, 'dif') / litros, pct: bb ? soma(lp, 'dif') / bb : 0, acima: lp.filter(l => l.acima).length, n: lp.length };
     });
+    const porBase = [...new Set(com.map(l => l.base || ''))].sort().map(b => {
+        const lp = com.filter(l => (l.base || '') === b), litros = soma(lp, 'litros'), bb = soma(lp, 'totalBB');
+        return { base: b, litros, total: soma(lp, 'total'), totalNota: soma(lp, 'totalNota'), totalBB: bb, dif: soma(lp, 'dif'), difL: soma(lp, 'dif') / litros, pct: bb ? soma(lp, 'dif') / bb : 0, n: lp.length };
+    });
     const litros = soma(com, 'litros');
     return {
-        compras: linhas.length, comparadas: com.length, semBB: linhas.filter(l => !l.semPreco && !l.bb).length, semPreco: linhas.filter(l => l.semPreco).length,
+        porBase, semBaseShell: linhas.filter(l => l.semBase).length,
+        compras: linhas.length, comparadas: com.length, semBB: linhas.filter(l => !l.semPreco && !l.bb && !l.semBase).length, semPreco: linhas.filter(l => l.semPreco).length,
         litros, total: soma(com, 'total'), totalNota: soma(com, 'totalNota'), totalBB: soma(com, 'totalBB'), dif: soma(com, 'dif'), difL: litros ? soma(com, 'dif') / litros : 0,
         semAditivoVerificado: linhas.filter(l => !l.semPreco && l.aditivado === null).length,
         acima: com.filter(l => l.acima).length, porProduto, porPosto, pct: soma(com, 'totalBB') ? soma(com, 'dif') / soma(com, 'totalBB') : 0
@@ -152,9 +163,14 @@ export function csvComparativo(linhas, nomeDist = (id) => id || '') {
 let iniciado = false, cargasCache = null, compras = {}, precosBB = {}, distribuidoras = {}, regras = REGRAS_PADRAO, ultimo = null;
 const nomeDist = (id) => id === SEM_DIST ? 'Sem distribuidora' : (distribuidoras[id]?.nome || 'Distribuidora removida');
 const listaDist = () => Object.entries(distribuidoras).filter(([, d]) => d && d.ativa !== false).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
-const comparando = () => $('compras-comparar')?.value || 'menor';
+const comparando = () => $('compras-comparar')?.value || 'base';
+const baseDaDist = (id) => distribuidoras[id]?.base || '';
+export const nomeBase = (b) => !b ? 'sem base' : b === 'LUIS EDUARDO MAGALHAES/BA' ? 'LEM/BA' : b;
+// bases da Shell que apareceram nas notas importadas
+const basesShell = () => [...new Set(Object.values(compras).map(c => c.base).filter(Boolean))].sort();
 // distribuidora em que o preço digitado na linha é gravado
-const distDaLinha = () => { const c = comparando(); if (c !== 'menor') return c; const l = listaDist(); return l.length === 1 ? l[0][0] : null; };
+const distDaLinha = () => { const c = comparando(); if (c !== 'menor' && c !== 'base') return c; const l = listaDist(); return l.length === 1 ? l[0][0] : null; };
+const textoContra = (c) => c === 'base' ? 'menor preço do dia na mesma base da Shell' : c === 'menor' ? 'menor preço do dia entre as distribuidoras (todas as bases)' : nomeDist(c);
 const ehAdmin = () => estado.perfil?.papel === 'admin';
 export const podeVerCompras = () => ehAdmin();   // só o administrador vê esta aba
 
@@ -173,13 +189,37 @@ async function carregarBase(forcar = false) {
 
 function opcoesDistribuidoras() {
     const l = listaDist();
-    const sel = $('compras-comparar'), atual = sel.value || 'menor';
-    sel.innerHTML = `<option value="menor">Menor preço do dia (entre as distribuidoras)</option>` + l.map(([id, d]) => `<option value="${id}">${esc(d.nome)}</option>`).join('');
-    sel.value = [...sel.options].some(o => o.value === atual) ? atual : 'menor';
+    const sel = $('compras-comparar'), atual = sel.value || 'base';
+    sel.innerHTML = `<option value="base">Menor preço do dia na mesma base da Shell</option><option value="menor">Menor preço do dia (todas as bases)</option>` + l.map(([id, d]) => `<option value="${id}">${esc(d.nome)}${d.base ? ' · ' + esc(nomeBase(d.base)) : ''}</option>`).join('');
+    // padrão: por base, assim que alguma distribuidora tiver base escolhida
+    const temBase = l.some(([, d]) => d.base);
+    sel.value = sel.dataset.escolhido && [...sel.options].some(o => o.value === atual) ? atual : (temBase ? 'base' : 'menor');
+    desenharBases();
     const fd = $('bb-dist'), atualF = fd.value;
     fd.innerHTML = l.map(([id, d]) => `<option value="${id}">${esc(d.nome)}</option>`).join('') + `<option value="__nova">+ Nova distribuidora…</option>`;
     if ([...fd.options].some(o => o.value === atualF && atualF !== '__nova')) fd.value = atualF; else fd.value = l.length ? l[0][0] : '__nova';
     $('bb-nova').classList.toggle('oculto', fd.value !== '__nova');
+}
+
+// Base de cada distribuidora (a cidade da base da Shell com que ela é comparada)
+function desenharBases() {
+    const el = $('bb-bases'); if (!el) return;
+    const bs = basesShell(), l = listaDist();
+    el.innerHTML = !l.length ? '' : `<p class="dica">${bs.length ? 'Escolha a base de cada distribuidora. Cada compra da Shell é comparada só com as distribuidoras da mesma base.' : 'Ainda não há base da Shell: importe os XMLs das notas (botão "Importar XML" acima) para o sistema saber de que base saiu cada compra.'}</p>
+        <div class="bases-lista">${l.map(([id, d]) => `<label class="base-linha"><b>${esc(d.nome)}</b>
+            <select class="campo" data-base-dist="${id}"><option value="">Sem base</option>${[...new Set([...bs, d.base].filter(Boolean))].map(b => `<option value="${esc(b)}" ${d.base === b ? 'selected' : ''}>${esc(nomeBase(b))}</option>`).join('')}</select></label>`).join('')}</div>`;
+}
+async function salvarBaseDist(sel) {
+    const id = sel.dataset.baseDist, d = distribuidoras[id]; if (!d) return;
+    const base = sel.value;
+    try {
+        const novo = { nome: d.nome, ...(d.ativa === false ? { ativa: false } : {}), ...(base ? { base } : {}), em: serverTimestamp(), por: auth.currentUser.email };
+        await set(ref(db, `${CAMINHO.distribuidoras}/${id}`), novo);
+        distribuidoras[id] = { ...d, base: base || undefined };
+        registrarLog('compras', `Base da distribuidora ${d.nome}: ${base ? nomeBase(base) : 'sem base'}`);
+        aviso(`${d.nome}: base ${base ? nomeBase(base) : 'removida'}.`);
+        opcoesDistribuidoras(); desenhar();
+    } catch (err) { console.error(err); aviso('Não foi salvo: ' + (err.code || err.message) + '. Publique as regras novas do Firebase.', 'erro'); }
 }
 
 function mesesOpcoes() {
@@ -197,7 +237,9 @@ export function iniciarCompras() {
         opcoesPosto();
         window.addEventListener('postos2b:filtro', () => { opcoesPosto(); if (cargasCache) desenhar(); });
         $('compras-mes').onchange = () => { desenhar(); desenharPrecos(); };
-        $('compras-posto').onchange = $('compras-comparar').onchange = desenhar;
+        $('compras-posto').onchange = desenhar;
+        $('compras-comparar').onchange = () => { $('compras-comparar').dataset.escolhido = '1'; desenhar(); };
+        $('bb-bases')?.addEventListener('change', (e) => { if (e.target.matches('[data-base-dist]')) salvarBaseDist(e.target); });
         $('bb-dist').onchange = () => { $('bb-nova').classList.toggle('oculto', $('bb-dist').value !== '__nova'); if ($('bb-dist').value === '__nova') $('bb-nova-nome').focus(); preencherFormPrecos(); };
         $('compras-atualizar').onclick = (e) => comEspera(e.currentTarget, async () => { await carregarBase(true); desenhar(); desenharPrecos(); });
         $('compras-csv').onclick = baixarCsv;
@@ -452,7 +494,7 @@ async function criarDistribuidora(nome) {
 
 function desenhar() {
     const mes = $('compras-mes').value, posto = $('compras-posto').value, comparar = comparando();
-    const linhas = montarComparativo(cargasCache || [], compras, precosBB, mes, posto, comparar, regras).filter(l => posto || postosVisiveis().includes(l.posto));
+    const linhas = montarComparativo(cargasCache || [], compras, precosBB, mes, posto, comparar, regras, baseDaDist).filter(l => posto || postosVisiveis().includes(l.posto));
     const res = resumoComparativo(linhas);
     ultimo = { linhas, res, mes, posto, comparar };
     $('compras-resumo').textContent = res.comparadas ? `${reais(res.dif)} (${centavos(res.difL)})` : `${linhas.length} compras`;
@@ -473,12 +515,18 @@ function desenhar() {
     if (!listaDist().length) avisos.push('Cadastre a distribuidora de bandeira branca em "Preço da bandeira branca" (aqui embaixo) para lançar os preços.');
     else if (res.semBB) avisos.push(dl ? `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca: digite o preço de ${nomeDist(dl)} na coluna "B. branca R$/L" da linha (vale para o produto naquele dia).`
         : `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca. Para digitar na linha, escolha a distribuidora em "Comparar com"; ou lance o dia em "Preço da bandeira branca".`);
+    if (res.semBaseShell) avisos.push(`${res.semBaseShell} compra${res.semBaseShell > 1 ? 's' : ''} sem a base da Shell (o sistema não sabe de que cidade saiu): importe o XML dessas notas no botão "Importar XML" aqui embaixo. Enquanto isso elas ficam fora da conta.`);
+    const basesSemDist = [...new Set(linhas.filter(l => !l.bb && l.base && !l.semPreco).map(l => l.base))].filter(b => !listaDist().some(([, d]) => d.base === b));
+    if (comparar === 'base' && basesSemDist.length) avisos.push(`Nenhuma distribuidora cadastrada na base ${basesSemDist.map(nomeBase).join(', ')}: escolha a base das distribuidoras em "Preço da bandeira branca".`);
     if (res.semAditivoVerificado) avisos.push(`${res.semAditivoVerificado} compra${res.semAditivoVerificado > 1 ? 's' : ''} sem o XML guardado: não dá para saber se o produto é aditivado, então só o prazo foi descontado. Importe de novo o XML dessas notas (em Cargas) para conferir.`);
     if (res.semPreco) avisos.push(`${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} de notas com mais de um produto, lançadas antes de 10/12, sem o preço de cada um. O sistema só passou a guardar o preço por produto agora: importe de novo o XML dessas notas (em Cargas ou aqui embaixo). A carga não é lançada de novo, só o preço é guardado.`);
     $('compras-avisos').innerHTML = avisos.map(a => `<p class="dica dica-alerta">${esc(a)}</p>`).join('');
     $('compras-produtos').innerHTML = res.porProduto.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Produto</th><th>Litros</th><th>Pago</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th><th>%</th></tr></thead><tbody>
         ${res.porProduto.map(x => { const c = x.difL > LIMITE_DIF_LITRO ? 'compra-acima' : 'compra-ok'; return `<tr><td>${rotulosProdutos[x.produto]}</td><td>${num(x.litros)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${c}">${reais(x.dif)}</td><td class="${c}">${centavos(x.difL)}</td><td class="${c}">${pctTxt(x.pct)}</td></tr>`; }).join('')}
-        </tbody></table></div>` : '';
+        </tbody></table></div>`
+        + (res.porBase.length > 1 || (res.porBase[0] && res.porBase[0].base) ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Base da Shell</th><th>Litros</th><th>Pago nas notas</th><th>Shell ajustado</th><th>Bandeira branca</th><th>Diferença do produto</th><th>Por litro</th></tr></thead><tbody>
+        ${res.porBase.map(x => { const c = x.difL > LIMITE_DIF_LITRO ? 'compra-acima' : 'compra-ok'; return `<tr><td>${esc(nomeBase(x.base))}</td><td>${num(x.litros)}</td><td>${reais(x.totalNota)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${c}">${reais(x.dif)}</td><td class="${c}">${centavos(x.difL)}</td></tr>`; }).join('')}
+        </tbody></table></div>` : '') : '';
     $('compras-tabela').innerHTML = linhas.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Dia · posto</th><th>Produto</th><th>Litros</th><th>Shell ajustado R$/L</th><th>Total Shell</th><th>B. branca R$/L</th><th>Total B. branca</th><th>Diferença</th></tr></thead><tbody>
         ${linhas.map(l => `<tr class="${l.acima ? 'compra-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)} · ${esc(l.posto.replace(/^POSTO /, ''))}<small>${l.numero ? 'NF ' + esc(l.numero) : ''}</small></td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td>
             ${l.semPreco ? `<td colspan="5" class="compra-falta">importe o XML de novo para separar o preço de cada produto</td>`
@@ -490,7 +538,7 @@ function desenhar() {
 
 // Campo do preço da bandeira branca na própria linha (vale para o produto naquele dia, na distribuidora escolhida)
 const campoBB = (l, dl) => {
-    const nome = l.dist ? `<small class="compra-dist">${esc(nomeDist(l.dist))}</small>` : '';
+    const nome = (l.dist ? `<small class="compra-dist">${esc(nomeDist(l.dist))}</small>` : '') + (l.base ? `<small class="compra-dist">base Shell: ${esc(nomeBase(l.base))}</small>` : '');
     if (!ehAdmin() || !dl) return (l.bb ? reaisL(l.bb) : '–') + nome;
     const pbb = produtoBB(l.produto);   // a gasolina aditivada é comparada com a comum: o preço digitado é o da comum
     const atual = precosDoDia(precosBB, l.dia)[dl]?.[pbb];
@@ -545,7 +593,7 @@ function imprimirRelatorio(modo = 'detalhado') {
     const { linhas, res, mes, posto, comparar } = ultimo;
     const com = linhas.filter(l => l.bb);
     const classe = (difL) => difL > LIMITE_DIF_LITRO ? 'cp-acima' : 'cp-ok';
-    const contra = comparar === 'menor' ? 'menor preço do dia entre as distribuidoras' : nomeDist(comparar);
+    const contra = textoContra(comparar);
     const linhaTot = (rot, x) => `<tr><td>${rot}</td><td>${num(x.litros)}</td><td>${reais(x.total)}</td><td>${reais(x.totalBB)}</td><td class="${classe(x.difL)}">${reais(x.dif)}</td><td class="${classe(x.difL)}"><b>${centavos(x.difL)}</b></td><td class="${classe(x.difL)}">${pctTxt(x.pct)}</td></tr>`;
     const cab = `<thead><tr><th></th><th>Litros</th><th>Shell ajustado</th><th>Bandeira branca</th><th>Diferença</th><th>Por litro</th><th>%</th></tr></thead>`;
     const totalLinha = `<tr class="cp-total"><td>Total</td><td>${num(res.litros)}</td><td>${reais(res.total)}</td><td>${reais(res.totalBB)}</td><td class="${classe(res.difL)}">${reais(res.dif)}</td><td class="${classe(res.difL)}"><b>${centavos(res.difL)}</b></td><td class="${classe(res.difL)}">${pctTxt(res.pct)}</td></tr>`;
@@ -592,10 +640,11 @@ function imprimirRelatorio(modo = 'detalhado') {
         ${blocoCheio}
         <h3>Por produto (preço do produto, sem prazo, aditivo e operação)</h3>
         <table class="cp-tab">${cab}<tbody>${res.porProduto.map(x => linhaTot(rotulosProdutos[x.produto], x)).join('')}${totalLinha}</tbody></table>
+        ${res.porBase.length > 1 || res.porBase[0]?.base ? `<h3>Por base da Shell</h3><table class="cp-tab">${cab}<tbody>${res.porBase.map(x => linhaTot(esc(nomeBase(x.base)), x)).join('')}${totalLinha}</tbody></table>` : ''}
         ${!posto && res.porPosto.length > 1 ? `<h3>Por posto</h3><table class="cp-tab">${cab}<tbody>${res.porPosto.map(x => linhaTot(esc(x.posto), x)).join('')}${totalLinha}</tbody></table>` : ''}
         ${resumido ? blocoAcima : `<h3>Compra a compra</h3>
         <table class="cp-tab cp-det"><thead><tr><th>Dia</th><th>Posto</th><th>NF</th><th>Produto</th><th>Litros</th><th>Nota R$/L</th><th>Desconto ¢/L</th><th>Shell ajustado R$/L</th><th>Bandeira branca R$/L</th><th>Diferença ¢/L</th><th>%</th><th>Diferença R$</th><th>Acumulado R$</th></tr></thead><tbody>
-            ${comAcum.map(l => `<tr class="${l.acima ? 'cp-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${esc(l.numero)}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unitNota)}</td><td>−${c1(l.aj.total)}<small>${[l.aj.prazo ? `prazo ${l.aj.dias}d` : '', l.aj.aditivo ? 'aditivo' : '', l.aj.operacao ? 'operação' : '', l.aditivado === null ? 'sem XML' : ''].filter(Boolean).join(' · ')}</small></td><td>${reaisL(l.unit)}</td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="${classe(l.difL)}"><b>${centavos(l.difL)}</b></td><td class="${classe(l.difL)}">${pctTxt(l.bb ? (l.unit - l.bb) / l.bb : 0)}</td><td class="${classe(l.difL)}">${reais(l.dif)}</td><td class="${classe(l.acum)}"><b>${reais(l.acum)}</b></td></tr>`).join('')}
+            ${comAcum.map(l => `<tr class="${l.acima ? 'cp-linha-acima' : ''}"><td>${dataBR(l.dia).slice(0, 5)}</td><td>${esc(l.posto.replace(/^POSTO /, ''))}</td><td>${esc(l.numero)}</td><td>${rotulosProdutos[l.produto]}</td><td>${num(l.litros)}</td><td>${reaisL(l.unitNota)}${l.base ? `<small>base ${esc(nomeBase(l.base))}</small>` : ''}</td><td>−${c1(l.aj.total)}<small>${[l.aj.prazo ? `prazo ${l.aj.dias}d` : '', l.aj.aditivo ? 'aditivo' : '', l.aj.operacao ? 'operação' : '', l.aditivado === null ? 'sem XML' : ''].filter(Boolean).join(' · ')}</small></td><td>${reaisL(l.unit)}</td><td>${reaisL(l.bb)}<small>${esc(nomeDist(l.dist))}</small></td><td class="${classe(l.difL)}"><b>${centavos(l.difL)}</b></td><td class="${classe(l.difL)}">${pctTxt(l.bb ? (l.unit - l.bb) / l.bb : 0)}</td><td class="${classe(l.difL)}">${reais(l.dif)}</td><td class="${classe(l.acum)}"><b>${reais(l.acum)}</b></td></tr>`).join('')}
         </tbody></table>`}
         <p class="cp-legenda"><span class="cp-ok">■ Shell mais barata que a bandeira branca</span><span class="cp-acima">■ Shell mais cara que a bandeira branca</span></p>
         <p class="obs">Shell ajustado = preço da nota − custo do prazo (${c1(normalizarRegras(regras).centavosDia / 100)}¢ por dia) − acréscimo do aditivo (diesel ${normalizarRegras(regras).aditivo.diesel}¢, gasolina ${normalizarRegras(regras).aditivo.gasolina}¢, etanol ${normalizarRegras(regras).aditivo.etanol}¢) − custo de operação (${normalizarRegras(regras).operacao}¢), para comparar produto comum com produto comum. Diferença = Shell ajustado − bandeira branca do mesmo dia, para a mesma quantidade. Positiva: a Shell saiu mais cara; negativa: saiu mais barata. A gasolina aditivada não entra: a bandeira branca não tem esse produto. Porcentagem calculada sobre o valor da bandeira branca.${res.semBB ? ` ${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem preço da bandeira branca do dia ficaram fora da conta.` : ''}${res.semPreco ? ` ${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} sem o preço separado na nota ficaram fora.` : ''}</p>
@@ -609,7 +658,7 @@ function imprimirRelatorio(modo = 'detalhado') {
 
 async function copiarResumo() {
     if (!ultimo?.res.comparadas) { aviso('Ainda não há compras com o preço da bandeira branca neste mês.', 'erro'); return; }
-    const t = textoComparativo(ultimo.linhas, ultimo.res, ultimo.mes, ultimo.posto, ultimo.comparar === 'menor' ? 'menor preço do dia entre as distribuidoras' : nomeDist(ultimo.comparar));
+    const t = textoComparativo(ultimo.linhas, ultimo.res, ultimo.mes, ultimo.posto, textoContra(ultimo.comparar));
     try { await navigator.clipboard.writeText(t); aviso('Resumo copiado! Cole no grupo do WhatsApp.'); }
     catch (e) { aviso('Não foi possível copiar.', 'erro'); }
 }
