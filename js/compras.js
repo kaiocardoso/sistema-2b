@@ -442,9 +442,14 @@ function desenhar() {
     $('compras-resumo').className = `chip secao-resumo ${!res.comparadas ? 'chip-cinza' : res.difL > LIMITE_DIF_LITRO ? 'chip-vermelho' : 'chip-verde'}`;
     const card = (t, v, s, alerta) => `<div class="resumo-card ${alerta ? 'alerta' : ''}"><span>${t}</span><strong>${v}</strong><small>${s}</small></div>`;
     $('compras-cards').innerHTML = res.comparadas
-        ? card('Shell ajustado', reais(res.total), `nas notas ${reais(res.totalNota)} · ${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}`)
+        ? `<p class="compra-grupo">Com todos os custos, como vem na nota fiscal</p>`
+        + card('Pago nas notas', reais(res.totalNota), `${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}`)
         + card('Se fosse bandeira branca', reais(res.totalBB), 'mesma data e mesma quantidade')
-        + card('Diferença do produto', reais(res.dif), `${centavos(res.difL)} na média · pela nota, sem descontar prazo, aditivo e operação: ${reais(res.totalNota - res.totalBB)}`, res.difL > LIMITE_DIF_LITRO)
+        + card('Diferença pela nota', reais(res.totalNota - res.totalBB), `${centavos(res.litros ? (res.totalNota - res.totalBB) / res.litros : 0)} na média`, res.totalNota - res.totalBB > 0)
+        + `<p class="compra-grupo">Só o produto, sem prazo do boleto, aditivo e operação</p>`
+        + card('Shell ajustado', reais(res.total), `descontados ${reais(res.totalNota - res.total)} de prazo, aditivo e operação`)
+        + card('Se fosse bandeira branca', reais(res.totalBB), 'mesma data e mesma quantidade')
+        + card('Diferença do produto', reais(res.dif), `${centavos(res.difL)} na média`, res.difL > LIMITE_DIF_LITRO)
         : '';
     const avisos = [];
     const dl = distDaLinha();
@@ -552,10 +557,17 @@ function imprimirRelatorio(modo = 'detalhado') {
     area.innerHTML = `<style>@page { size: A4 ${resumido ? 'portrait' : 'landscape'}; margin: 10mm; }</style>
         <header><img src="img/logo-2b.png" alt=""><div><h1>Preço de compra × bandeira branca</h1><p>${resumido ? 'Resumo · ' : 'Detalhado · '}${posto ? esc(posto) : 'Rede 2B · todos os postos'} · ${nomeMes(mes)}</p></div>
             <div class="periodo"><span>Comparado com</span><b>${esc(contra)}</b></div></header>
+        <p class="cp-grupo">Com todos os custos, como vem na nota fiscal</p>
         <div class="cp-cards">
-            <div><span>Shell ajustado</span><b>${reais(res.total)}</b><small>nas notas ${reais(res.totalNota)} · ${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}</small></div>
+            <div><span>Pago nas notas</span><b>${reais(res.totalNota)}</b><small>${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''} · com prazo do boleto, aditivo e operação</small></div>
             <div><span>Se fosse bandeira branca</span><b>${reais(res.totalBB)}</b><small>mesma data e mesma quantidade</small></div>
-            <div class="${res.difL > LIMITE_DIF_LITRO ? 'alerta' : 'bom'}"><span>Diferença do produto</span><b>${reais(res.dif)}</b><small><b>${centavos(res.difL)}</b> · ${pctTxt(res.pct)} sobre a bandeira branca<br>pela nota, sem descontos: ${reais(res.totalNota - res.totalBB)}</small></div>
+            <div class="${(res.totalNota - res.totalBB) > 0 ? 'alerta' : 'bom'}"><span>Diferença pela nota</span><b>${reais(res.totalNota - res.totalBB)}</b><small><b>${centavos(res.litros ? (res.totalNota - res.totalBB) / res.litros : 0)}</b> · ${pctTxt(res.totalBB ? (res.totalNota - res.totalBB) / res.totalBB : 0)} sobre a bandeira branca</small></div>
+        </div>
+        <p class="cp-grupo">Só o produto, sem prazo do boleto, aditivo e operação</p>
+        <div class="cp-cards">
+            <div><span>Shell ajustado</span><b>${reais(res.total)}</b><small>descontados ${reais(res.totalNota - res.total)} de prazo, aditivo e operação</small></div>
+            <div><span>Se fosse bandeira branca</span><b>${reais(res.totalBB)}</b><small>mesma data e mesma quantidade</small></div>
+            <div class="${res.difL > LIMITE_DIF_LITRO ? 'alerta' : 'bom'}"><span>Diferença do produto</span><b>${reais(res.dif)}</b><small><b>${centavos(res.difL)}</b> · ${pctTxt(res.pct)} sobre a bandeira branca</small></div>
         </div>
         ${blocoCheio}
         <h3>Por produto (preço do produto, sem prazo, aditivo e operação)</h3>

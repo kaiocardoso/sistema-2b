@@ -1125,7 +1125,8 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
     #relatorio-impressao.cp-impressao header img { width: 56px; height: 56px; }
     #relatorio-impressao.cp-impressao h1 { font-size: 18pt; color: #1F1A17; }
     #relatorio-impressao.cp-impressao .periodo span { font-size: 8pt; color: #666; text-transform: uppercase; }
-    #relatorio-impressao.cp-impressao .cp-cards { display: flex; gap: 8px; margin: 4px 0 10px; }
+    #relatorio-impressao.cp-impressao .cp-cards { display: flex; gap: 8px; margin: 2px 0 8px; }
+    #relatorio-impressao.cp-impressao .cp-grupo { margin: 6px 0 2px; font-size: 8.5pt; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: #333; }
     #relatorio-impressao.cp-impressao .cp-cards > div { flex: 1; border: 1px solid #ddd; border-left: 5px solid #999; border-radius: 6px; padding: 7px 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     #relatorio-impressao.cp-impressao .cp-cards > div.alerta { border-left-color: #C62828; background: #FDECEC !important; }
     #relatorio-impressao.cp-impressao .cp-cards > div.bom { border-left-color: #1E8E4E; background: #EAF7EF !important; }
@@ -1185,3 +1186,6 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .repetir-dist { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--borda, #e4ded4); border-radius: 10px; cursor: pointer; }
 .repetir-dist small { margin-left: auto; color: #7a736b; }
 .repetir-previa { font-weight: 600; }
+
+.compra-grupo { grid-column: 1 / -1; margin: 6px 0 -2px; font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-2); }
+@media (min-width: 760px) { #compras-cards { grid-template-columns: repeat(3, 1fr); } }
