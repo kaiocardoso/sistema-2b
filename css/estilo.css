@@ -1190,3 +1190,4 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
 .compra-grupo { grid-column: 1 / -1; margin: 6px 0 -2px; font-size: .78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--texto-2); }
 @media (min-width: 760px) { #compras-cards { grid-template-columns: repeat(3, 1fr); } }
 #bb-lista { max-height: 70vh; overflow: auto; }
+.botao-texto.texto-perigo { color: var(--vermelho, #C62828); opacity: .8; }

@@ -215,6 +215,20 @@ export function iniciarCompras() {
         $('compras-xml').onchange = importarXmls;
         $('compras-tabela').addEventListener('change', (e) => { if (e.target.matches('[data-bb-linha]')) salvarBBLinha(e.target); });
         $('compras-tabela').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[data-bb-linha]')) { e.preventDefault(); e.target.blur(); } });
+        $('bb-lista').addEventListener('click', async (e) => {
+            const x = e.target.closest('[data-bb-exc]'); if (!x) return;
+            const dia = x.dataset.bbExc, dist = x.dataset.bbDist, nome = nomeDist(dist);
+            if (!await confirmar('Excluir preço', `Excluir o preço da ${nome} do dia ${dataBR(dia)}? As compras desse dia deixam de ser comparadas com ela.`, 'Excluir', true)) return;
+            await comEspera(x, async () => {
+                try {
+                    await set(ref(db, `${CAMINHO.precosBB}/${dia}/${dist}`), null);
+                    if (precosBB[dia]) { delete precosBB[dia][dist]; if (!Object.keys(precosBB[dia]).length) delete precosBB[dia]; }
+                    registrarLog('compras', `Excluiu o preço da bandeira branca de ${nome} do dia ${dataBR(dia)}`);
+                    aviso(`Preço da ${nome} de ${dataBR(dia).slice(0, 5)} excluído.`);
+                    desenharPrecos(); desenhar();
+                } catch (err) { console.error(err); aviso('Não foi excluído: ' + (err.code || err.message), 'erro'); }
+            });
+        });
         $('bb-lista').addEventListener('click', (e) => {
             const r = e.target.closest('[data-bb-rep]'); if (!r) return;
             // copia os preços daquele dia para o formulário, a partir do dia seguinte até hoje
@@ -248,7 +262,7 @@ function desenharPrecos() {
     const linhas = [];
     dias.forEach(d => Object.entries(precosDoDia(precosBB, d)).sort((a, b) => nomeDist(a[0]).localeCompare(nomeDist(b[0]))).forEach(([dist, x]) => linhas.push({ d, dist, x })));
     $('bb-lista').innerHTML = linhas.length ? `<div class="tabela-rolagem"><table class="tabela-estoque"><thead><tr><th>Dia · distribuidora</th>${PRODUTOS_COMPRA.map(p => `<th>${rotulosProdutos[p]}</th>`).join('')}<th></th></tr></thead><tbody>
-        ${linhas.map(({ d, dist, x }) => `<tr><td>${dataBR(d).slice(0, 5)}<small>${esc(nomeDist(dist))}</small></td>${PRODUTOS_COMPRA.map(p => `<td>${x[p] ? reaisL(x[p]) : '–'}</td>`).join('')}<td>${ehAdmin() && dist !== SEM_DIST ? `<button type="button" class="botao botao-texto" data-bb-dia="${d}" data-bb-dist="${dist}">Editar</button><button type="button" class="botao botao-texto" data-bb-rep="${d}" data-bb-dist="${dist}">Repetir</button>` : ''}</td></tr>`).join('')}
+        ${linhas.map(({ d, dist, x }) => `<tr><td>${dataBR(d).slice(0, 5)}<small>${esc(nomeDist(dist))}</small></td>${PRODUTOS_COMPRA.map(p => `<td>${x[p] ? reaisL(x[p]) : '–'}</td>`).join('')}<td>${ehAdmin() && dist !== SEM_DIST ? `<button type="button" class="botao botao-texto" data-bb-dia="${d}" data-bb-dist="${dist}">Editar</button><button type="button" class="botao botao-texto" data-bb-rep="${d}" data-bb-dist="${dist}">Repetir</button><button type="button" class="botao botao-texto texto-perigo" data-bb-exc="${d}" data-bb-dist="${dist}">Excluir</button>` : ''}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="dica">Nenhum preço lançado ainda.</p>';
 }
 
