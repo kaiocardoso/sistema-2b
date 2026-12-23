@@ -1129,11 +1129,11 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
     #relatorio-impressao.cp-impressao .cp-grupo { margin: 6px 0 2px; font-size: 8.5pt; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; color: #333; }
     #relatorio-impressao.cp-impressao .cp-cards > div { flex: 1; border: 1px solid #ddd; border-left: 5px solid #999; border-radius: 6px; padding: 7px 10px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     #relatorio-impressao.cp-impressao .cp-cards > div.alerta { border-left-color: #C62828; background: #FDECEC !important; }
-    #relatorio-impressao.cp-impressao .cp-cards > div.bom { border-left-color: #1E8E4E; background: #EAF7EF !important; }
+    #relatorio-impressao.cp-impressao .cp-cards > div.bom { border-left-color: #1565C0; background: #E8F0FC !important; }
     #relatorio-impressao.cp-impressao .cp-cards span { display: block; font-size: 7.5pt; text-transform: uppercase; color: #555; font-weight: 700; letter-spacing: .03em; }
     #relatorio-impressao.cp-impressao .cp-cards > div > b { display: block; font-size: 15pt; margin: 2px 0; }
     #relatorio-impressao.cp-impressao .cp-cards small { font-size: 8pt; color: #444; }
-    #relatorio-impressao.cp-impressao .alerta > b { color: #B00; } #relatorio-impressao.cp-impressao .bom > b { color: #11703A; }
+    #relatorio-impressao.cp-impressao .alerta > b { color: #B00; } #relatorio-impressao.cp-impressao .bom > b { color: #0D47A1; }
     #relatorio-impressao.cp-impressao h3 { font-size: 11pt; margin: 10px 0 4px; color: #EC3237; text-transform: uppercase; letter-spacing: .04em; }
     #relatorio-impressao.cp-impressao .cp-tab thead th { background: #2A2421 !important; color: #fff !important; border-color: #2A2421; font-size: 8pt; }
     #relatorio-impressao.cp-impressao .cp-tab td.centro, #relatorio-impressao.cp-impressao .cp-tab th.centro { text-align: center; }
@@ -1143,13 +1143,13 @@ textarea.campo { resize: vertical; min-height: 80px; font-family: inherit; }
     #relatorio-impressao.cp-impressao .cp-det td { font-size: 8.5pt; padding: 2px 5px; }
     #relatorio-impressao.cp-impressao .cp-det th:nth-child(-n+4), #relatorio-impressao.cp-impressao .cp-det td:nth-child(-n+4) { text-align: left; }
     #relatorio-impressao.cp-impressao .cp-det td small { display: block; font-size: 6.8pt; color: #666; }
-    #relatorio-impressao.cp-impressao .cp-acima { color: #B00; } #relatorio-impressao.cp-impressao .cp-ok { color: #11703A; }
+    #relatorio-impressao.cp-impressao .cp-acima { color: #B00; } #relatorio-impressao.cp-impressao .cp-ok { color: #0D47A1; }
     #relatorio-impressao.cp-impressao .cp-tag { display: inline-block; padding: 1px 7px; border-radius: 9px; background: #FDECEC !important; color: #B00; font-weight: 800; font-size: 8pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    #relatorio-impressao.cp-impressao .cp-tag.ok { background: #EAF7EF !important; color: #11703A; }
+    #relatorio-impressao.cp-impressao .cp-tag.ok { background: #E8F0FC !important; color: #0D47A1; }
     #relatorio-impressao.cp-impressao .cp-legenda { display: flex; gap: 16px; font-size: 8pt; font-weight: 800; margin: 6px 0 0; }
 }
 .bb-repetir-caixa { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
-@media print { #relatorio-impressao.cp-impressao .cp-tudo-ok { color: #11703A; font-weight: 800; } }
+@media print { #relatorio-impressao.cp-impressao .cp-tudo-ok { color: #0D47A1; font-weight: 800; } }
 .emp-a-receber { margin: 6px 0 0; padding: 6px 10px; border-radius: 8px; background: #FFF3C4; color: #7A5200; font-size: .82rem; font-weight: 700; display: flex; gap: 6px; align-items: center; }
 .saida-emp { display: block; color: #A35F00; font-weight: 700; }
 .caixa-marcar { display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: .9rem; }
