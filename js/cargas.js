@@ -423,11 +423,15 @@ function abrirRecebimento(c) {
         caixa.classList.toggle('oculto', !outro);
         const ds = destinosDe(p);
         // com um posto só, os litros acompanham o restante
-        if (ds.length === 1 && !(e && e.target?.closest?.('.rec-destino'))) ds[0].el.querySelector('input').value = resto > 0 ? resto : '';
+        if (e && e.target?.matches?.('.rec-destino input')) e.target.dataset.mexido = '1';
+        const inp1 = ds[0]?.el.querySelector('input');
+        // com um posto só, os litros acompanham o restante, até a pessoa digitar outro valor
+        if (ds.length === 1 && inp1 && !inp1.dataset.mexido) inp1.value = resto > 0 ? resto : '';
         const soma = destinosDe(p).reduce((s, d) => s + d.litros, 0), dif = resto - soma;
         const txt = caixa.querySelector('.rec-destino-soma');
-        txt.textContent = ds.length > 1 ? (dif === 0 ? `Soma ${num(soma)} ${unidade(p)}: confere com o restante.` : dif > 0 ? `Faltam ${num(dif)} ${unidade(p)} para fechar o restante.` : `Passou ${num(-dif)} ${unidade(p)} do restante.`) : '';
-        txt.className = `rec-destino-soma ${ds.length > 1 && dif !== 0 ? 'texto-erro' : ''}`;
+        // o que não foi para outro posto fica no caminhão (descarrega depois)
+        txt.textContent = dif === 0 ? (ds.length > 1 ? `Soma ${num(soma)} ${unidade(p)}: confere com o restante.` : '') : dif > 0 ? `Os outros ${num(dif)} ${unidade(p)} ficam no caminhão (descarrega depois).` : `Passou ${num(-dif)} ${unidade(p)} do restante.`;
+        txt.className = `rec-destino-soma ${dif < 0 ? 'texto-erro' : ''}`;
     });
     fundo.addEventListener('click', (e) => {
         const mais = e.target.closest('[data-mais-destino]');
@@ -464,7 +468,8 @@ function abrirRecebimento(c) {
                 if (new Set(ds.map(d => d.posto)).size !== ds.length) return aviso(`${rotulosProdutos[p]}: o mesmo posto aparece duas vezes.`, 'erro');
                 if (ds.some(d => !(d.litros > 0))) return aviso(`${rotulosProdutos[p]}: informe os litros de cada posto.`, 'erro');
                 const soma = ds.reduce((s, d) => s + d.litros, 0);
-                if (soma !== resto) return aviso(`${rotulosProdutos[p]}: os postos somam ${num(soma)} L, mas o restante é ${num(resto)} L.`, 'erro');
+                if (soma > resto) return aviso(`${rotulosProdutos[p]}: os postos somam ${num(soma)} L, mas o restante é só ${num(resto)} L.`, 'erro');
+                if (soma < resto) completa = false;   // a diferença ficou no caminhão: a nota fica parcial
                 const [a, m, d] = [dataHoraDesc.slice(0, 4), dataHoraDesc.slice(5, 7), dataHoraDesc.slice(8, 10)];
                 const dia = diaDasVendasPelaHora(new Date(+a, +m - 1, +d, +dataHoraDesc.slice(11, 13), +dataHoraDesc.slice(14, 16)));
                 ds.forEach((dst, i) => {
