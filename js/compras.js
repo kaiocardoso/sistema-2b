@@ -12,6 +12,13 @@ export const LIMITE_DIF_LITRO = 0;   // sem limite de tolerância: só o sinal d
 export const POSTOS_SEM_SHELL = ['POSTO MATOPIBA', 'GOMES SERPA', 'POSTO CARIPARE'];
 // Cenário pedido: preço da Shell (nota cheia) com 7 centavos a mais por litro
 export const ACRESCIMO_SHELL = 0.07;
+// Base pela chave da NF-e (posições 7 a 20 = CNPJ de quem emitiu): cada base da Raízen tem um CNPJ
+export const BASES_POR_CNPJ = { '33453598012563': 'LUIS EDUARDO MAGALHAES/BA', '33453598019304': 'BRASILIA/DF' };
+export function baseDaNota(c, cp, aprendidas = {}) {
+    if (cp?.base) return cp.base;
+    const cnpj = String(c.chave || '').length === 44 ? String(c.chave).slice(6, 20) : '';
+    return (cnpj && (BASES_POR_CNPJ[cnpj] || aprendidas[cnpj])) || c.base || '';
+}
 export const PRODUTOS_COMPRA = ['s10', 's500', 'comum', 'vpower', 'etanol'];
 
 const reais = (v) => (v < 0 ? '−' : '') + 'R$ ' + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -90,6 +97,9 @@ const produtoBB = (p) => p === 'vpower' ? 'comum' : p;
 // Linhas do comparativo: uma por produto de cada nota do mês
 export function montarComparativo(cargas, compras, precosBB, mes, posto = '', comparar = 'menor', regras = REGRAS_PADRAO, baseDaDist = () => '') {
     const linhas = [];
+    // CNPJ → base aprendido das notas que já têm a base gravada pelo XML
+    const aprendidas = {};
+    Object.entries(compras || {}).forEach(([ch, x]) => { if (x?.base && ch.length === 44) aprendidas[ch.slice(6, 20)] = x.base; });
     cargas.forEach(c => {
         if (c.status === 'cancelada' || !c.dataEmissao?.startsWith(mes) || (posto && c.posto !== posto) || POSTOS_SEM_SHELL.includes(c.posto)) return;
         // a gasolina aditivada não entra: a bandeira branca não tem o produto e o aditivo já é tratado pelas regras
@@ -108,7 +118,7 @@ export function montarComparativo(cargas, compras, precosBB, mes, posto = '', co
             const aditivado = cp?.itens?.[p] ? !!cp.itens[p].aditivado || p === 'vpower' : (p === 'vpower' ? true : null);
             const aj = ajusteShell(regras, c.dataEmissao, p, aditivado);
             const unit = unitNota - aj.total;
-            const baseShell = cp?.base || c.base || '';
+            const baseShell = baseDaNota(c, cp, aprendidas);
             const pb = precoBB(precosBB, c.dataEmissao, produtoBB(p), comparar, baseShell, baseDaDist);
             const bb = pb ? pb.preco : null;
             const linha = { ...base, totalNota: total, unitNota, total: unit * base.litros, unit, aj, aditivado, bb, dist: pb?.dist || null, base: baseShell, ...(comparar === 'base' && !baseShell ? { semBase: true } : {}) };
@@ -171,7 +181,7 @@ const comparando = () => $('compras-comparar')?.value || 'base';
 const baseDaDist = (id) => distribuidoras[id]?.base || '';
 export const nomeBase = (b) => !b ? 'sem base' : b === 'LUIS EDUARDO MAGALHAES/BA' ? 'LEM/BA' : b;
 // bases da Shell que apareceram nas notas importadas
-const basesShell = () => [...new Set(Object.values(compras).map(c => c.base).filter(Boolean))].sort();
+const basesShell = () => [...new Set([...Object.values(compras).map(c => c.base), ...Object.values(BASES_POR_CNPJ)].filter(Boolean))].sort();
 // distribuidora em que o preço digitado na linha é gravado
 const distDaLinha = () => { const c = comparando(); if (c !== 'menor' && c !== 'base') return c; const l = listaDist(); return l.length === 1 ? l[0][0] : null; };
 const textoContra = (c) => c === 'base' ? 'menor preço do dia na mesma base da Shell' : c === 'menor' ? 'menor preço do dia entre as distribuidoras (todas as bases)' : nomeDist(c);
@@ -523,7 +533,7 @@ function desenhar() {
     if (!listaDist().length) avisos.push('Cadastre a distribuidora de bandeira branca em "Preço da bandeira branca" (aqui embaixo) para lançar os preços.');
     else if (res.semBB) avisos.push(dl ? `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca: digite o preço de ${nomeDist(dl)} na coluna "B. branca R$/L" da linha (vale para o produto naquele dia).`
         : `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca. Para digitar na linha, escolha a distribuidora em "Comparar com"; ou lance o dia em "Preço da bandeira branca".`);
-    if (res.semBaseShell) avisos.push(`${res.semBaseShell} compra${res.semBaseShell > 1 ? 's' : ''} sem a base da Shell (o sistema não sabe de que cidade saiu): importe o XML dessas notas no botão "Importar XML" aqui embaixo. Enquanto isso elas ficam fora da conta.`);
+    if (res.semBaseShell) avisos.push(`${res.semBaseShell} compra${res.semBaseShell > 1 ? 's' : ''} sem a base da Shell: a nota foi lançada sem XML ou é de uma base nova. Importe o XML de uma delas no botão "Importar XML" aqui embaixo (as outras da mesma base passam a ser reconhecidas sozinhas). Enquanto isso ficam fora da conta.`);
     const basesSemDist = [...new Set(linhas.filter(l => !l.bb && l.base && !l.semPreco).map(l => l.base))].filter(b => !listaDist().some(([, d]) => d.base === b));
     if (comparar === 'base' && basesSemDist.length) avisos.push(`Nenhuma distribuidora cadastrada na base ${basesSemDist.map(nomeBase).join(', ')}: escolha a base das distribuidoras em "Preço da bandeira branca".`);
     if (res.semAditivoVerificado) avisos.push(`${res.semAditivoVerificado} compra${res.semAditivoVerificado > 1 ? 's' : ''} sem o XML guardado: não dá para saber se o produto é aditivado, então só o prazo foi descontado. Importe de novo o XML dessas notas (em Cargas) para conferir.`);
