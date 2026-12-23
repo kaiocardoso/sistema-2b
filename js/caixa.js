@@ -1,5 +1,5 @@
 // Tela do caixa / pista: encerrantes e fechamento de turno
-import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade, HORA_VIRADA_DO_DIA, diaDasVendasPelaHora, turnosDo, ehManual } from "./config.js";
+import { bicosPostos, rotulosProdutos, getProdutosPermitidos, unidade, HORA_VIRADA_DO_DIA, diaDasVendasPelaHora, turnosDo, ehManual, configPostos } from "./config.js";
 import { estado, salvarPosto, escutarDados, buscarHistorico, analisarHistorico, registrarLog, buscarDescargasCaixa, ajustesDoHistorico } from "./dados.js";
 import { $, esc, num, temValor, agoraFormatado, aviso, comEspera, hojeISO, dataBR, diaDaSemana, confirmar } from "./util.js";
 import { icone } from "./icones.js";
@@ -422,6 +422,27 @@ async function salvarPlanilha(e) {
         $(`${combSemRegua[0]}-reg`).focus();
         return;
     }
+    // Valores impossíveis travam o fechamento (erro de digitação, vírgula no lugar errado, régua no campo da venda…)
+    const cap = configPostos[estado.postoAtivo] || {};
+    const impossivel = [];
+    produtos.filter(p => !ehManual(p)).forEach(p => {
+        const n = (t) => Number($(`${p}-${t}`)?.value) || 0;
+        const tem = n('ini') + n('des') - saidaDe(p), ven = n('ven'), reg = n('reg'), nome = rotulosProdutos[p];
+        if (ven < 0 || reg < 0) impossivel.push(`${nome}: valor negativo`);
+        else if (cap[p] && reg > cap[p] * 1.05) impossivel.push(`${nome}: régua ${num(reg)} L, mas o tanque cabe ${num(cap[p])} L`);
+        else if ($(`${p}-ini`)?.value !== '' && ven > Math.max(tem * 1.05, tem + 300)) impossivel.push(`${nome}: vendido ${num(ven)} L, mas o tanque só tinha ${num(tem)} L (inicial + descarga). Se chegou caminhão, a descarga da nota precisa ser registrada antes`);
+    });
+    if (impossivel.length) {
+        await confirmar('Não dá para salvar assim', `Tem número impossível no fechamento:\n\n• ${impossivel.join('\n• ')}\n\nCorrija e salve de novo.`, 'Vou corrigir', true);
+        return;
+    }
+    // Diferença grande pede confirmação
+    const grandes = produtos.filter(p => !ehManual(p)).map(p => {
+        const base = (Number($(`${p}-ini`)?.value) || 0) + (Number($(`${p}-des`)?.value) || 0);
+        const dif = Number($(`${p}-dif`)?.dataset.valor) || 0;
+        // sem estoque inicial (primeiro fechamento do produto) a diferença não quer dizer nada
+        return { p, dif, grande: $(`${p}-ini`)?.value !== '' && Math.abs(dif) > Math.max(500, base * 0.05) };
+    }).filter(x => x.grande);
     const arlaSemRegua = semRegua.filter(p => ehManual(p));
     const diaVendas = corrigindo ? corrigindo.dia : diaPadrao();   // calculado na hora de salvar
     prepararDiaVendas(corrigindo?.dia);
@@ -458,6 +479,7 @@ async function salvarPlanilha(e) {
     let copiou = false;
     try { await navigator.clipboard.writeText(txt); copiou = true; } catch (err) { /* sem permissão */ }
 
+    if (grandes.length && !(await confirmar('Diferença grande', `${grandes.map(x => `${rotulosProdutos[x.p]}: ${x.dif > 0 ? 'sobra' : 'falta'} de ${num(Math.abs(x.dif))} L`).join('\n')}\n\nConfira a régua, o vendido (encerrantes) e se toda descarga de nota foi registrada. Uma vírgula ou um número a mais estraga a evolução do estoque do mês inteiro.`, 'Está certo, salvar', true))) return;
     if (arlaSemRegua.length && !(await confirmar('ARLA sem régua', `${arlaSemRegua.map(p => rotulosProdutos[p]).join(' e ')} sem régua (estoque final). Salvar mesmo assim?`, 'Salvar mesmo assim'))) return;
 
     await comEspera(e.submitter, async () => {
