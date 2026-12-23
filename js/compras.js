@@ -14,10 +14,24 @@ export const POSTOS_SEM_SHELL = ['POSTO MATOPIBA', 'GOMES SERPA', 'POSTO CARIPAR
 export const ACRESCIMO_SHELL = 0.07;
 // Base pela chave da NF-e (posições 7 a 20 = CNPJ de quem emitiu): cada base da Raízen tem um CNPJ
 export const BASES_POR_CNPJ = { '33453598012563': 'LUIS EDUARDO MAGALHAES/BA', '33453598019304': 'BRASILIA/DF' };
+// Bases usadas no comparativo. A cidade da nota (ou da distribuidora) é trazida para uma delas.
+export const BASES = ['LUIS EDUARDO MAGALHAES/BA', 'BRASILIA/DF', 'GOIANIA/GO', 'SALVADOR/BA', 'SAO LUIS/MA', 'SUAPE/PE'];
+const ROTULO_BASE = { 'LUIS EDUARDO MAGALHAES/BA': 'LEM/BA (e Barreiras)', 'BRASILIA/DF': 'Brasília/DF', 'GOIANIA/GO': 'Goiânia/GO', 'SALVADOR/BA': 'Salvador/BA', 'SAO LUIS/MA': 'São Luís/MA', 'SUAPE/PE': 'Suape/PE' };
+export function baseCanonica(b) {
+    const x = String(b || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim();
+    if (!x) return '';
+    if (/^(LUIS EDUARDO|LEM\b|BARREIRAS)/.test(x)) return 'LUIS EDUARDO MAGALHAES/BA';
+    if (/^BRASILIA/.test(x)) return 'BRASILIA/DF';
+    if (/^(GOIANIA|SENADOR CANEDO|APARECIDA DE GOIANIA)/.test(x)) return 'GOIANIA/GO';
+    if (/^(SALVADOR|CANDEIAS|SAO FRANCISCO DO CONDE|MADRE DE DEUS|CAMACARI)/.test(x)) return 'SALVADOR/BA';
+    if (/^SAO LUIS/.test(x)) return 'SAO LUIS/MA';
+    if (/^(SUAPE|IPOJUCA|CABO DE SANTO AGOSTINHO|RECIFE)/.test(x)) return 'SUAPE/PE';
+    return x;
+}
 export function baseDaNota(c, cp, aprendidas = {}) {
-    if (cp?.base) return cp.base;
+    if (cp?.base) return baseCanonica(cp.base);
     const cnpj = String(c.chave || '').length === 44 ? String(c.chave).slice(6, 20) : '';
-    return (cnpj && (BASES_POR_CNPJ[cnpj] || aprendidas[cnpj])) || c.base || '';
+    return baseCanonica((cnpj && (BASES_POR_CNPJ[cnpj] || aprendidas[cnpj])) || c.base || '');
 }
 export const PRODUTOS_COMPRA = ['s10', 's500', 'comum', 'vpower', 'etanol'];
 
@@ -63,7 +77,7 @@ export function precoBB(precosBB, dia, produto, comparar = 'menor', base = '', b
     if (comparar === 'base' && !base) return null;
     let m = null;
     Object.entries(dd).forEach(([dist, x]) => {
-        if (comparar === 'base' && baseDaDist(dist) !== base) return;
+        if (comparar === 'base' && baseCanonica(baseDaDist(dist)) !== baseCanonica(base)) return;
         if (x[produto] && (!m || x[produto] < m.preco)) m = { preco: x[produto], dist };
     });
     return m;
@@ -179,9 +193,9 @@ const nomeDist = (id) => id === SEM_DIST ? 'Sem distribuidora' : (distribuidoras
 const listaDist = () => Object.entries(distribuidoras).filter(([, d]) => d && d.ativa !== false).sort((a, b) => a[1].nome.localeCompare(b[1].nome));
 const comparando = () => $('compras-comparar')?.value || 'base';
 const baseDaDist = (id) => distribuidoras[id]?.base || '';
-export const nomeBase = (b) => !b ? 'sem base' : b === 'LUIS EDUARDO MAGALHAES/BA' ? 'LEM/BA' : b;
+export const nomeBase = (b) => !b ? 'sem base' : ROTULO_BASE[baseCanonica(b)] || b;
 // bases da Shell que apareceram nas notas importadas
-const basesShell = () => [...new Set([...Object.values(compras).map(c => c.base), ...Object.values(BASES_POR_CNPJ)].filter(Boolean))].sort();
+const basesShell = () => [...new Set([...BASES, ...Object.values(compras).map(c => baseCanonica(c.base))].filter(Boolean))];
 // distribuidora em que o preço digitado na linha é gravado
 const distDaLinha = () => { const c = comparando(); if (c !== 'menor' && c !== 'base') return c; const l = listaDist(); return l.length === 1 ? l[0][0] : null; };
 const textoContra = (c) => c === 'base' ? 'menor preço do dia na mesma base da Shell' : c === 'menor' ? 'menor preço do dia entre as distribuidoras (todas as bases)' : nomeDist(c);
@@ -221,7 +235,7 @@ function desenharBases() {
     const bs = basesShell(), l = listaDist();
     el.innerHTML = !l.length ? '' : `<p class="dica">${bs.length ? 'Escolha a base de cada distribuidora. Cada compra da Shell é comparada só com as distribuidoras da mesma base.' : 'Ainda não há base da Shell: importe os XMLs das notas (botão "Importar XML" acima) para o sistema saber de que base saiu cada compra.'}</p>
         <div class="bases-lista">${l.map(([id, d]) => `<label class="base-linha"><b>${esc(d.nome)}</b>
-            <select class="campo" data-base-dist="${id}"><option value="">Sem base</option>${[...new Set([...bs, d.base].filter(Boolean))].map(b => `<option value="${esc(b)}" ${d.base === b ? 'selected' : ''}>${esc(nomeBase(b))}</option>`).join('')}</select></label>`).join('')}</div>`;
+            <select class="campo" data-base-dist="${id}"><option value="">Sem base</option>${[...new Set([...bs, baseCanonica(d.base)].filter(Boolean))].map(b => `<option value="${esc(b)}" ${baseCanonica(d.base) === b ? 'selected' : ''}>${esc(nomeBase(b))}</option>`).join('')}</select></label>`).join('')}</div>`;
 }
 async function salvarBaseDist(sel) {
     const id = sel.dataset.baseDist, d = distribuidoras[id]; if (!d) return;
@@ -534,7 +548,7 @@ function desenhar() {
     else if (res.semBB) avisos.push(dl ? `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca: digite o preço de ${nomeDist(dl)} na coluna "B. branca R$/L" da linha (vale para o produto naquele dia).`
         : `${res.semBB} compra${res.semBB > 1 ? 's' : ''} sem o preço da bandeira branca. Para digitar na linha, escolha a distribuidora em "Comparar com"; ou lance o dia em "Preço da bandeira branca".`);
     if (res.semBaseShell) avisos.push(`${res.semBaseShell} compra${res.semBaseShell > 1 ? 's' : ''} sem a base da Shell: a nota foi lançada sem XML ou é de uma base nova. Importe o XML de uma delas no botão "Importar XML" aqui embaixo (as outras da mesma base passam a ser reconhecidas sozinhas). Enquanto isso ficam fora da conta.`);
-    const basesSemDist = [...new Set(linhas.filter(l => !l.bb && l.base && !l.semPreco).map(l => l.base))].filter(b => !listaDist().some(([, d]) => d.base === b));
+    const basesSemDist = [...new Set(linhas.filter(l => !l.bb && l.base && !l.semPreco).map(l => l.base))].filter(b => !listaDist().some(([, d]) => baseCanonica(d.base) === b));
     if (comparar === 'base' && basesSemDist.length) avisos.push(`Nenhuma distribuidora cadastrada na base ${basesSemDist.map(nomeBase).join(', ')}: escolha a base das distribuidoras em "Preço da bandeira branca".`);
     if (res.semAditivoVerificado) avisos.push(`${res.semAditivoVerificado} compra${res.semAditivoVerificado > 1 ? 's' : ''} sem o XML guardado: não dá para saber se o produto é aditivado, então só o prazo foi descontado. Importe de novo o XML dessas notas (em Cargas) para conferir.`);
     if (res.semPreco) avisos.push(`${res.semPreco} produto${res.semPreco > 1 ? 's' : ''} de notas com mais de um produto, lançadas antes de 10/12, sem o preço de cada um. O sistema só passou a guardar o preço por produto agora: importe de novo o XML dessas notas (em Cargas ou aqui embaixo). A carga não é lançada de novo, só o preço é guardado.`);
