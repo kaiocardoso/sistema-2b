@@ -8,6 +8,8 @@ import { $, esc, num, hojeISO, dataBR, aviso, comEspera, confirmar, janela } fro
 import { icone } from "./icones.js";
 
 export const LIMITE_DIF_LITRO = 0;   // sem limite de tolerância: só o sinal da diferença
+// Postos sem bandeira Shell: não entram no comparativo
+export const POSTOS_SEM_SHELL = ['POSTO MATOPIBA', 'GOMES SERPA', 'POSTO CARIPARE'];
 export const PRODUTOS_COMPRA = ['s10', 's500', 'comum', 'vpower', 'etanol'];
 
 const reais = (v) => (v < 0 ? '−' : '') + 'R$ ' + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -87,7 +89,7 @@ const produtoBB = (p) => p === 'vpower' ? 'comum' : p;
 export function montarComparativo(cargas, compras, precosBB, mes, posto = '', comparar = 'menor', regras = REGRAS_PADRAO, baseDaDist = () => '') {
     const linhas = [];
     cargas.forEach(c => {
-        if (c.status === 'cancelada' || !c.dataEmissao?.startsWith(mes) || (posto && c.posto !== posto)) return;
+        if (c.status === 'cancelada' || !c.dataEmissao?.startsWith(mes) || (posto && c.posto !== posto) || POSTOS_SEM_SHELL.includes(c.posto)) return;
         // a gasolina aditivada não entra: a bandeira branca não tem o produto e o aditivo já é tratado pelas regras
         const prods = Object.entries(c.itens || {}).filter(([p, l]) => PRODUTOS_COMPRA.includes(p) && p !== 'vpower' && n(l) > 0);
         if (!prods.length) return;
@@ -233,7 +235,7 @@ export function iniciarCompras() {
     if (!iniciado) {
         iniciado = true;
         $('compras-mes').innerHTML = mesesOpcoes().map(m => `<option value="${m}">${nomeMes(m)}</option>`).join('');
-        const opcoesPosto = () => { const v = $('compras-posto').value; $('compras-posto').innerHTML = `<option value="">Todos os postos${postosVisiveis().length < Object.keys(configPostos).length ? ' do filtro' : ''}</option>` + postosVisiveis().map(p => `<option>${esc(p)}</option>`).join(''); if (postosVisiveis().includes(v)) $('compras-posto').value = v; };
+        const opcoesPosto = () => { const v = $('compras-posto').value; $('compras-posto').innerHTML = `<option value="">Todos os postos${postosVisiveis().length < Object.keys(configPostos).length ? ' do filtro' : ''}</option>` + postosVisiveis().filter(p => !POSTOS_SEM_SHELL.includes(p)).map(p => `<option>${esc(p)}</option>`).join(''); if (postosVisiveis().includes(v) && !POSTOS_SEM_SHELL.includes(v)) $('compras-posto').value = v; };
         opcoesPosto();
         window.addEventListener('postos2b:filtro', () => { opcoesPosto(); if (cargasCache) desenhar(); });
         $('compras-mes').onchange = () => { desenhar(); desenharPrecos(); };
