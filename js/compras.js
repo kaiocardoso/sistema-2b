@@ -10,8 +10,8 @@ import { icone } from "./icones.js";
 export const LIMITE_DIF_LITRO = 0;   // sem limite de tolerância: só o sinal da diferença
 // Postos sem bandeira Shell: não entram no comparativo
 export const POSTOS_SEM_SHELL = ['POSTO MATOPIBA', 'GOMES SERPA', 'POSTO CARIPARE'];
-// Cenário pedido: preço da Shell (nota cheia) com 7 centavos a mais por litro
-export const ACRESCIMO_SHELL = 0.07;
+// Cenário pedido: preço da Shell (nota cheia) com 7 centavos a menos por litro
+export const ACRESCIMO_SHELL = -0.07;
 // Base pela chave da NF-e (posições 7 a 20 = CNPJ de quem emitiu): cada base da Raízen tem um CNPJ
 export const BASES_POR_CNPJ = { '33453598012563': 'LUIS EDUARDO MAGALHAES/BA', '33453598019304': 'BRASILIA/DF' };
 // Bases usadas no comparativo. A cidade da nota (ou da distribuidora) é trazida para uma delas.
@@ -535,10 +535,10 @@ function desenhar() {
         + card('Pago nas notas', reais(res.totalNota), `${num(res.litros)} L em ${res.comparadas} compra${res.comparadas > 1 ? 's' : ''}`)
         + card('Se fosse bandeira branca', reais(res.totalBB), 'mesma data e mesma quantidade')
         + card('Diferença pela nota', reais(res.totalNota - res.totalBB), `${centavos(res.litros ? (res.totalNota - res.totalBB) / res.litros : 0)} na média`, res.totalNota - res.totalBB > 0)
-        + `<p class="compra-grupo">Shell com 7 centavos a mais por litro (sobre o preço da nota)</p>`
-        + card('Shell + 7 centavos', reais(res.totalNota + ACRESCIMO_SHELL * res.litros), `nas notas ${reais(res.totalNota)} + ${reais(ACRESCIMO_SHELL * res.litros)}`)
+        + `<p class="compra-grupo">Shell com 7 centavos a menos por litro (sobre o preço da nota)</p>`
+        + card('Shell − 7 centavos', reais(res.totalNota + ACRESCIMO_SHELL * res.litros), `nas notas ${reais(res.totalNota)} − ${reais(-ACRESCIMO_SHELL * res.litros)}`)
         + card('Se fosse bandeira branca', reais(res.totalBB), 'mesma data e mesma quantidade')
-        + card('Diferença com 7 centavos', reais(res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB), `${centavos(res.litros ? (res.totalNota - res.totalBB) / res.litros + ACRESCIMO_SHELL : 0)} na média`, res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB > 0)
+        + card('Diferença com −7 centavos', reais(res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB), `${centavos(res.litros ? (res.totalNota - res.totalBB) / res.litros + ACRESCIMO_SHELL : 0)} na média`, res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB > 0)
         + `<p class="compra-grupo">Só o produto, sem prazo do boleto, aditivo e operação</p>`
         + card('Shell ajustado', reais(res.total), `descontados ${reais(res.totalNota - res.total)} de prazo, aditivo e operação`)
         + card('Se fosse bandeira branca', reais(res.totalBB), 'mesma data e mesma quantidade')
@@ -665,11 +665,11 @@ function imprimirRelatorio(modo = 'detalhado') {
             <div><span>Se fosse bandeira branca</span><b>${reais(res.totalBB)}</b><small>mesma data e mesma quantidade</small></div>
             <div class="${(res.totalNota - res.totalBB) > 0 ? 'alerta' : 'bom'}"><span>Diferença pela nota</span><b>${reais(res.totalNota - res.totalBB)}</b><small><b>${centavos(res.litros ? (res.totalNota - res.totalBB) / res.litros : 0)}</b> · ${pctTxt(res.totalBB ? (res.totalNota - res.totalBB) / res.totalBB : 0)} sobre a bandeira branca</small></div>
         </div>
-        <p class="cp-grupo">Shell com 7 centavos a mais por litro (sobre o preço da nota)</p>
+        <p class="cp-grupo">Shell com 7 centavos a menos por litro (sobre o preço da nota)</p>
         <div class="cp-cards">
-            <div><span>Shell + 7 centavos</span><b>${reais(res.totalNota + ACRESCIMO_SHELL * res.litros)}</b><small>nas notas ${reais(res.totalNota)} + ${reais(ACRESCIMO_SHELL * res.litros)}</small></div>
+            <div><span>Shell − 7 centavos</span><b>${reais(res.totalNota + ACRESCIMO_SHELL * res.litros)}</b><small>nas notas ${reais(res.totalNota)} − ${reais(-ACRESCIMO_SHELL * res.litros)}</small></div>
             <div><span>Se fosse bandeira branca</span><b>${reais(res.totalBB)}</b><small>mesma data e mesma quantidade</small></div>
-            <div class="${res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB > 0 ? 'alerta' : 'bom'}"><span>Diferença com 7 centavos</span><b>${reais(res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB)}</b><small><b>${centavos(res.litros ? (res.totalNota - res.totalBB) / res.litros + ACRESCIMO_SHELL : 0)}</b> · ${pctTxt(res.totalBB ? (res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB) / res.totalBB : 0)} sobre a bandeira branca</small></div>
+            <div class="${res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB > 0 ? 'alerta' : 'bom'}"><span>Diferença com −7 centavos</span><b>${reais(res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB)}</b><small><b>${centavos(res.litros ? (res.totalNota - res.totalBB) / res.litros + ACRESCIMO_SHELL : 0)}</b> · ${pctTxt(res.totalBB ? (res.totalNota + ACRESCIMO_SHELL * res.litros - res.totalBB) / res.totalBB : 0)} sobre a bandeira branca</small></div>
         </div>
         <p class="cp-grupo">Só o produto, sem prazo do boleto, aditivo e operação</p>
         <div class="cp-cards">
