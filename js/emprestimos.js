@@ -1,7 +1,7 @@
 // Empréstimos de combustível entre postos (gestor e gerente)
 import { configPostos, produtosEmprestimo } from "./config.js";
-import { estado, postoVisivel, criarEmprestimo, confirmarChegada, aReceber, marcarRecebidosSemDescarga, chegadaPresumida, desfazerDevolucao, opostosDe, compensarEmprestimos, corrigirChegada, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
-import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirCampos, agoraLocal } from "./util.js";
+import { estado, postoVisivel, criarEmprestimo, confirmarChegada, aReceber, marcarRecebidosSemDescarga, chegadaPresumida, desfazerDevolucao, opostosDe, compensarEmprestimos, corrigirChegada, editarEmprestimo, atualizarDevolucao, excluirEmprestimo, responsavel, registrarLog } from "./dados.js";
+import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirCampos, agoraLocal, janela } from "./util.js";
 import { icone } from "./icones.js";
 
 export function montarFormEmprestimo(idForm) {
@@ -106,7 +106,7 @@ const ehAdmin = () => estado.perfil?.papel === 'admin';
 const botoesAdmin = (id) => {
     if (!ehAdmin()) return '';
     const emp = estado.emprestimos[id];
-    const b = [];
+    const b = [`<button type="button" class="botao botao-texto" data-emp-acao="editar" data-id="${id}">Editar</button>`];
     if ((emp.status || 'pendente') === 'pendente' && !aReceber(emp) && opostosDe(id).length) b.push(`<button type="button" class="botao botao-texto" data-emp-acao="compensar" data-id="${id}">Compensar</button>`);
     if (emp.chegada?.data && !emp.chegada.semDescarga) b.push(`<button type="button" class="botao botao-texto" data-emp-acao="hora" data-id="${id}">Corrigir hora da chegada</button>`);
     if (Object.keys(emp.devolucoes || {}).length) b.push(`<button type="button" class="botao botao-texto" data-emp-acao="desfazer" data-id="${id}">Desfazer devolução</button>`);
@@ -116,7 +116,7 @@ const botoesAdmin = (id) => {
 const botoesPendente = (id, podeExcluir) => {
     const emp = estado.emprestimos[id];
     const excluir = podeExcluir ? `<button type="button" class="botao botao-texto" data-emp-acao="excluir" data-id="${id}">Excluir</button>` : '';
-    if (aReceber(emp)) return (podeNoPosto(emp.destino) ? `<button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="chegou" data-id="${id}">${icone('check')} Confirmar chegada</button>` : '') + excluir;
+    if (aReceber(emp)) return (podeNoPosto(emp.destino) ? `<button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="chegou" data-id="${id}">${icone('check')} Confirmar chegada</button>` : '') + excluir + (podeExcluir ? botoesAdmin(id) : '');
     return `<button type="button" class="botao botao-claro botao-mini" data-emp-acao="parcial" data-id="${id}">Devolução parcial</button>
     <button type="button" class="botao botao-sucesso botao-mini" data-emp-acao="quitar" data-id="${id}">${icone('check')} Quitar</button>${excluir}${podeExcluir ? botoesAdmin(id) : ''}`;
 };
@@ -178,7 +178,63 @@ async function marcarTodosRecebidos(botao) {
     }
 }
 
+// Administrador: editar um empréstimo (postos invertidos, produto, volume, datas)
+function abrirEdicao(id) {
+    const e = estado.emprestimos[id];
+    const deNota = !!e.semSaida;
+    const postos = Object.keys(configPostos);
+    const opP = (sel) => postos.map(p => `<option value="${esc(p)}" ${p === sel ? 'selected' : ''}>${esc(p)}</option>`).join('');
+    const opProd = produtosEmprestimo.map(p => `<option ${p === e.produto ? 'selected' : ''}>${esc(p)}</option>`).join('');
+    const tranca = deNota ? 'disabled' : '';
+    const fundo = janela(`
+        <h3>Editar empréstimo</h3>
+        <p class="texto-suave">${deNota ? 'Este empréstimo veio da descarga de uma nota: origem, produto e volume seguem a nota (para mudar, use "Desfazer última descarga" na nota). Destino e datas podem ser corrigidos.' : 'As entradas e saídas que ele lançou nos fechamentos são refeitas com os dados novos.'}</p>
+        <form class="pedir-campos form-editar-emp">
+            <div class="grade-2">
+                <div><label class="rotulo">Saiu de (emprestou)</label><select class="campo" name="origem" ${tranca}>${opP(e.origem)}</select></div>
+                <div><label class="rotulo">Foi para (recebeu)</label><select class="campo" name="destino">${opP(e.destino)}</select></div>
+            </div>
+            ${deNota ? '' : '<button type="button" class="botao botao-texto" data-inverter>⇄ Inverter postos</button>'}
+            <div class="grade-2">
+                <div><label class="rotulo">Produto</label><select class="campo" name="produto" ${tranca}>${opProd}</select></div>
+                <div><label class="rotulo">Volume (L)</label><input type="number" class="campo" name="volume" min="1" step="1" value="${Number(e.volume)}" ${tranca}></div>
+            </div>
+            <div class="grade-2">
+                <div><label class="rotulo">Data do empréstimo</label><input type="date" class="campo" name="data" value="${esc(e.data || '')}"></div>
+                ${deNota ? '' : `<div><label class="rotulo">Saída (data e hora)</label><input type="datetime-local" class="campo" name="saida" value="${esc(e.saida?.data || '')}"></div>`}
+            </div>
+            <div><label class="rotulo">Chegada (data e hora)${e.chegada?.semDescarga ? ' · marcado como recebido sem lançar no fechamento' : ''}</label><input type="datetime-local" class="campo" name="chegada" value="${esc(e.chegada?.data || '')}"><small class="dica">Em branco: ainda não chegou.</small></div>
+            <div class="acoes">
+                <button type="button" class="botao botao-claro" data-r="cancelar">Cancelar</button>
+                <button type="submit" class="botao botao-sucesso">Salvar</button>
+            </div>
+        </form>`, (ev, fechar) => {
+            if (ev.target === ev.currentTarget || ev.target.closest('[data-r="cancelar"]')) fechar();
+            if (ev.target.closest('[data-inverter]')) { const f = fundo.querySelector('form'), o = f.elements.origem.value; f.elements.origem.value = f.elements.destino.value; f.elements.destino.value = o; }
+        });
+    const form = fundo.querySelector('form');
+    form.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const f = form.elements;
+        const n = { origem: f.origem.value, destino: f.destino.value, produto: f.produto.value, volume: Math.round(Number(f.volume.value)), data: f.data.value,
+            saida: f.saida ? f.saida.value.slice(0, 16) : '', chegada: f.chegada.value.slice(0, 16) };
+        if (n.origem === n.destino) return aviso('Os dois postos são iguais.', 'erro');
+        if (!(n.volume > 0)) return aviso('Informe o volume.', 'erro');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(n.data)) return aviso('Informe a data do empréstimo.', 'erro');
+        const antes = `${num(e.volume)} L de ${e.produto} do ${e.origem} para o ${e.destino}`;
+        await comEspera(ev.submitter, async () => {
+            try {
+                const novo = await editarEmprestimo(id, n);
+                registrarLog('emprestimo_editado', `Editou empréstimo: antes ${antes}; agora ${num(novo.volume)} L de ${novo.produto} do ${novo.origem} para o ${novo.destino}`, { emprestimo: id });
+                fundo.classList.add('fechando'); setTimeout(() => fundo.remove(), 200);
+                aviso('Empréstimo corrigido.');
+            } catch (err) { console.error(err); aviso('Não foi salvo: ' + err.message, 'erro'); }
+        });
+    };
+}
+
 export function ativarAcoesEmprestimo() {
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-emp-acao="editar"]'); if (b && estado.emprestimos[b.dataset.id]) abrirEdicao(b.dataset.id); });
     document.addEventListener('click', (e) => { const b = e.target.closest('#gestor-marcar-recebidos button'); if (b) marcarTodosRecebidos(b); });
     document.addEventListener('click', async (e) => {
         const botao = e.target.closest('[data-emp-acao]');

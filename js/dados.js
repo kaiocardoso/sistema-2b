@@ -511,6 +511,54 @@ export async function estornarRecebimento(posto, carga, motivo) {
     await update(ref(db), mudancas);
 }
 
+// ---------- Editar empréstimo (só administrador) ----------
+// Corrige postos (inclusive invertidos), produto, volume, datas. Refaz as entradas e saídas que ele lançou nos fechamentos.
+// Empréstimo que veio de nota (restante que foi para outro posto): só muda o destino e as datas; a nota acompanha.
+export async function editarEmprestimo(id, n) {
+    const e = estado.emprestimos[id];
+    if (!e) throw new Error('Empréstimo não encontrado');
+    const deNota = !!e.semSaida;
+    const origem = deNota ? e.origem : n.origem, produto = deNota ? e.produto : n.produto, volume = deNota ? Number(e.volume) : Number(n.volume);
+    const destino = n.destino;
+    if (!origem || !destino || origem === destino) throw new Error('Escolha postos diferentes');
+    if (!(volume > 0)) throw new Error('Volume inválido');
+    const devolvido = Number(e.devolvido) || 0;
+    if (volume < devolvido) throw new Error(`Já foram devolvidos ${devolvido} L: o volume não pode ser menor`);
+    const pNovo = produtoDoEmprestimo(produto), pVelho = produtoDoEmprestimo(e.produto);
+    const novo = { ...e, data: n.data || e.data, origem, destino, produto, volume, status: devolvido >= volume ? 'pago' : 'pendente',
+        atualizadoPor: `Editado por ${responsavel()}`.slice(0, 200), atualizadoPorEmail: auth.currentUser.email };
+    if (!deNota) { if (n.saida) novo.saida = { data: n.saida }; else delete novo.saida; }
+    if (n.chegada) novo.chegada = { ...(e.chegada || {}), data: n.chegada, por: e.chegada?.por || auth.currentUser.email, conferente: e.chegada?.conferente || 'Administrador' };
+    else if (e.v === 2) delete novo.chegada;
+    const m = { [`${CAMINHO.emprestimos}/${id}`]: novo };
+    // apaga o que ele tinha lançado nos fechamentos
+    m[`${CAMINHO.descargas}/${e.origem}/emp_${id}_s`] = null;
+    m[`${CAMINHO.descargas}/${e.destino}/emp_${id}_c`] = null;
+    const devs = Object.entries(e.devolucoes || {});
+    const antigas = await Promise.all(devs.map(([ts]) => get(ref(db, `${CAMINHO.descargas}/${e.origem}/emp_${id}_${ts}`)).then(x => x.val()).catch(() => null)));
+    devs.forEach(([ts]) => { m[`${CAMINHO.descargas}/${e.origem}/emp_${id}_${ts}`] = null; m[`${CAMINHO.descargas}/${e.destino}/emp_${id}_${ts}_s`] = null; });
+    // e lança de novo com os dados certos
+    if (pNovo) {
+        if (!deNota && novo.saida && configPostos[origem]) m[`${CAMINHO.descargas}/${origem}/emp_${id}_s`] = { data: novo.saida.data, itens: { [pNovo]: volume }, emprestimo: String(id), saida: true };
+        if (novo.chegada && !novo.chegada.semDescarga && configPostos[destino]) m[`${CAMINHO.descargas}/${destino}/emp_${id}_c`] = { data: novo.chegada.data, itens: { [pNovo]: volume }, emprestimo: String(id) };
+        devs.forEach(([ts, litros], i) => {
+            const q = antigas[i]?.data; if (!q) return;   // devolução antiga sem lançamento no fechamento continua sem
+            if (configPostos[origem]) m[`${CAMINHO.descargas}/${origem}/emp_${id}_${ts}`] = { data: q, itens: { [pNovo]: Number(litros) }, emprestimo: String(id) };
+            if (configPostos[destino]) m[`${CAMINHO.descargas}/${destino}/emp_${id}_${ts}_s`] = { data: q, itens: { [pNovo]: Number(litros) }, emprestimo: String(id), saida: true };
+        });
+    }
+    // empréstimo de nota: a transferência da nota passa a apontar para o novo destino
+    if (deNota && destino !== e.destino) {
+        const cs = (await get(ref(db, `${CAMINHO.cargas}/${e.origem}`)).catch(() => null))?.val() || {};
+        Object.entries(cs).forEach(([cid, c]) => Object.entries(c.descargas || {}).forEach(([dk, d]) => Object.entries(d.transferencias || {}).forEach(([tk, t]) => {
+            if (String(t.emprestimo) === String(id)) m[`${CAMINHO.cargas}/${e.origem}/${cid}/descargas/${dk}/transferencias/${tk}/posto`] = destino;
+        })));
+    }
+    void pVelho;
+    await update(ref(db), m);
+    return novo;
+}
+
 // Desfaz só a última descarga registrada (administrador): as anteriores ficam. A nota volta para "parcial".
 export const ultimaDescarga = (carga) => Object.entries(carga.descargas || {}).sort((a, b) => (Number(a[1].em) || 0) - (Number(b[1].em) || 0) || a[0].localeCompare(b[0])).at(-1);
 export async function desfazerUltimaDescarga(posto, carga) {
