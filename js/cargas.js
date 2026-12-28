@@ -373,7 +373,7 @@ const linhaDestino = (p, outros, removivel = false) => `<div class="rec-destino"
 // Empréstimo em aberto em que o posto da nota DEVE ao outro posto (mesmo produto): o restante pode pagar essa dívida
 export function dividaCom(postoNota, outroPosto, produtoEmp) {
     return Object.entries(estado.emprestimos || {}).filter(([, e]) => (e.status || 'pendente') === 'pendente' && e.destino === postoNota && e.origem === outroPosto
-        && e.produto === produtoEmp && !aReceber(e) && Number(e.volume) - (Number(e.devolvido) || 0) > 0)
+        && e.produto === produtoEmp && Number(e.volume) - (Number(e.devolvido) || 0) > 0)
         .sort((a, b) => Number(a[0]) - Number(b[0]))
         .map(([id, e]) => ({ id, e, falta: Number(e.volume) - (Number(e.devolvido) || 0) }))[0] || null;
 }
@@ -427,7 +427,7 @@ function abrirRecebimento(c) {
         const dv = d.posto ? dividaCom(c.posto, d.posto, PROD_EMPRESTIMO[p]) : null;
         lab.classList.toggle('oculto', !dv);
         d.el.dataset.divida = dv ? dv.id : '';
-        if (dv) lab.querySelector('span').textContent = `Pagar o empréstimo que o ${c.posto} deve ao ${d.posto} (faltam ${num(dv.falta)} L, de ${dataBR(dv.e.data)}) em vez de criar outro`;
+        if (dv) lab.querySelector('span').textContent = `Pagar o empréstimo que o ${c.posto} deve ao ${d.posto} (faltam ${num(dv.falta)} L, de ${dataBR(dv.e.data)}${aReceber(dv.e) ? ', chegada ainda não confirmada' : ''}) em vez de criar outro`;
     });
     const atualizarResto = (e) => prods.forEach(p => {
         const q = Math.max(0, Math.round(Number(fundo.querySelector(`[data-qtd="${p}"]`).value || 0)));
