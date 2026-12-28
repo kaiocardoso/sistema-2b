@@ -245,6 +245,9 @@
                   "emprestimo": {
                     ".validate": "newData.isString() && newData.val().length <= 30"
                   },
+                  "devolucao": {
+                    ".validate": "newData.isNumber() && newData.val() > 0"
+                  },
                   "$outro": {
                     ".validate": false
                   }

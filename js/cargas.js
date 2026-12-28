@@ -2,7 +2,7 @@
 // Administrador lança (XML da NF-e/CT-e ou manual) → aparece "A caminho" para o posto
 // → gerente marca como recebida (data, responsável, régua antes/depois, lacres, observação).
 import { configPostos, rotulosProdutos, TOLERANCIA_ESTOQUE, unidade, diaDasVendasPelaHora } from "./config.js";
-import { estado, cargaGravada, lancarCarga, registrarDescarga, estornarRecebimento, desfazerUltimaDescarga, ultimaDescarga, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa, postoVisivel } from "./dados.js";
+import { estado, cargaGravada, lancarCarga, garantirEmprestimos, aReceber, registrarDescarga, estornarRecebimento, desfazerUltimaDescarga, ultimaDescarga, dadosEmprestimo, editarCarga, cancelarCarga, buscarCargas, registrarLog, sincronizarDescargasCaixa, postoVisivel } from "./dados.js";
 import { lerXML, numeroDaChave } from "./xml-cargas.js";
 import { salvarPrecosNota } from "./compras.js";
 import { $, esc, num, dataBR, hojeISO, aviso, comEspera, confirmar, pedirTexto } from "./util.js";
@@ -61,7 +61,7 @@ function blocoDescargas(c) {
     const falta = faltaPorProduto(c), pend = Object.entries(falta).filter(([, l]) => l > 0);
     return `<div class="carga-recebimento">
         ${lista.map(([, d], i) => `<p>${icone('check')} <b>${lista.length > 1 ? `${i + 1}ª descarga` : 'Descarga'} em ${dataHoraLocal(d.data)}</b> · ${Object.entries(d.itens || {}).filter(([, l]) => l > 0).map(([p, l]) => `${num(l)} ${unidade(p)} de ${rotulosProdutos[p] || p}`).join(', ') || 'nada descarregado aqui'} · ${esc(d.responsavel)}${d.lacres === true ? ' · lacres conferidos' : d.lacres === false ? ' · <b>lacres NÃO conferidos</b>' : ''}</p>
-            ${Object.entries(d.transferencias || {}).map(([k, t]) => `<p class="carga-transf">${icone('troca')} ${num(t.litros)} L de ${rotulosProdutos[produtoDaTransf(k)] || k} foram para o <b>${esc(t.posto)}</b> (empréstimo)</p>`).join('')}
+            ${Object.entries(d.transferencias || {}).map(([k, t]) => `<p class="carga-transf">${icone('troca')} ${num(t.litros)} L de ${rotulosProdutos[produtoDaTransf(k)] || k} foram para o <b>${esc(t.posto)}</b> (${t.devolucao ? 'pagou empréstimo' : 'empréstimo'})</p>`).join('')}
             ${d.obs ? `<p class="carga-obs">${icone('mensagem')} ${esc(d.obs)}</p>` : ''}`).join('')}
         ${pend.length ? `<p class="carga-falta">${icone('caminhao')} <b>Falta descarregar:</b> ${pend.map(([p, l]) => `${num(l)} ${unidade(p)} de ${rotulosProdutos[p] || p}`).join(', ')} (ficou no caminhão)</p>` : ''}
     </div>`;
@@ -367,7 +367,16 @@ const linhaDestino = (p, outros, removivel = false) => `<div class="rec-destino"
     <select class="campo" aria-label="Posto que recebeu"><option value="">Qual posto recebeu?</option>${outros.map(o => `<option>${esc(o)}</option>`).join('')}</select>
     <input type="number" min="1" step="1" inputmode="numeric" class="campo" placeholder="Litros" aria-label="Litros">
     ${removivel ? `<button type="button" class="botao-fechar" data-tira-destino aria-label="Tirar este posto">&times;</button>` : '<span></span>'}
+    <label class="caixa-marcar rec-pagar oculto"><input type="checkbox" data-pagar> <span></span></label>
 </div>`;
+
+// Empréstimo em aberto em que o posto da nota DEVE ao outro posto (mesmo produto): o restante pode pagar essa dívida
+export function dividaCom(postoNota, outroPosto, produtoEmp) {
+    return Object.entries(estado.emprestimos || {}).filter(([, e]) => (e.status || 'pendente') === 'pendente' && e.destino === postoNota && e.origem === outroPosto
+        && e.produto === produtoEmp && !aReceber(e) && Number(e.volume) - (Number(e.devolvido) || 0) > 0)
+        .sort((a, b) => Number(a[0]) - Number(b[0]))
+        .map(([id, e]) => ({ id, e, falta: Number(e.volume) - (Number(e.devolvido) || 0) }))[0] || null;
+}
 
 // ---------- Descarga (gerente / gestor / administrador), inteira ou em partes ----------
 function abrirRecebimento(c) {
@@ -411,7 +420,15 @@ function abrirRecebimento(c) {
     document.body.appendChild(fundo);
     const fechar = () => fundo.remove();
     fundo.addEventListener('click', (e) => { if (e.target === fundo || e.target.closest('[data-r="fechar"]')) fechar(); });
-    const destinosDe = (p) => [...fundo.querySelectorAll(`[data-destinos="${p}"] .rec-destino`)].map(l => ({ el: l, posto: l.querySelector('select').value, litros: Math.round(Number(l.querySelector('input').value || 0)) }));
+    const destinosDe = (p) => [...fundo.querySelectorAll(`[data-destinos="${p}"] .rec-destino`)].map(l => ({ el: l, posto: l.querySelector('select').value, litros: Math.round(Number(l.querySelector('input[type=number]').value || 0)), pagar: l.querySelector('[data-pagar]')?.checked && !l.querySelector('.rec-pagar').classList.contains('oculto') ? l.dataset.divida : null }));
+    // mostra "pagar o empréstimo" quando o posto da nota deve ao posto escolhido
+    const opcoesPagar = (p) => destinosDe(p).forEach(d => {
+        const lab = d.el.querySelector('.rec-pagar'); if (!lab) return;
+        const dv = d.posto ? dividaCom(c.posto, d.posto, PROD_EMPRESTIMO[p]) : null;
+        lab.classList.toggle('oculto', !dv);
+        d.el.dataset.divida = dv ? dv.id : '';
+        if (dv) lab.querySelector('span').textContent = `Pagar o empréstimo que o ${c.posto} deve ao ${d.posto} (faltam ${num(dv.falta)} L, de ${dataBR(dv.e.data)}) em vez de criar outro`;
+    });
     const atualizarResto = (e) => prods.forEach(p => {
         const q = Math.max(0, Math.round(Number(fundo.querySelector(`[data-qtd="${p}"]`).value || 0)));
         const resto = falta[p] - q, bloco = fundo.querySelector(`[data-resto="${p}"]`);
@@ -421,10 +438,10 @@ function abrirRecebimento(c) {
         const caixa = fundo.querySelector(`[data-destinos="${p}"]`);
         if (!caixa) return;
         caixa.classList.toggle('oculto', !outro);
+        opcoesPagar(p);
         const ds = destinosDe(p);
-        // com um posto só, os litros acompanham o restante
-        if (e && e.target?.matches?.('.rec-destino input')) e.target.dataset.mexido = '1';
-        const inp1 = ds[0]?.el.querySelector('input');
+        if (e && e.target?.matches?.('.rec-destino input[type=number]')) e.target.dataset.mexido = '1';
+        const inp1 = ds[0]?.el.querySelector('input[type=number]');
         // com um posto só, os litros acompanham o restante, até a pessoa digitar outro valor
         if (ds.length === 1 && inp1 && !inp1.dataset.mexido) inp1.value = resto > 0 ? resto : '';
         const soma = destinosDe(p).reduce((s, d) => s + d.litros, 0), dif = resto - soma;
@@ -454,7 +471,7 @@ function abrirRecebimento(c) {
         if (responsavel.length < 2) return aviso('Informe quem conferiu a descarga.', 'erro');
         const dataHoraDesc = $('rec-data').value.slice(0, 16);
         if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dataHoraDesc)) return aviso('Informe a data e a hora da descarga.', 'erro');
-        const itens = {}, transferencias = {}, emprestimos = {};
+        const itens = {}, transferencias = {}, emprestimos = {}, devolucoes = {};
         let completa = true;
         for (const p of prods) {
             const q = Math.round(Number(fundo.querySelector(`[data-qtd="${p}"]`).value || 0));
@@ -472,12 +489,23 @@ function abrirRecebimento(c) {
                 if (soma < resto) completa = false;   // a diferença ficou no caminhão: a nota fica parcial
                 const [a, m, d] = [dataHoraDesc.slice(0, 4), dataHoraDesc.slice(5, 7), dataHoraDesc.slice(8, 10)];
                 const dia = diaDasVendasPelaHora(new Date(+a, +m - 1, +d, +dataHoraDesc.slice(11, 13), +dataHoraDesc.slice(14, 16)));
+                for (const dst of ds) if (dst.pagar) {
+                    const dv = dividaCom(c.posto, dst.posto, PROD_EMPRESTIMO[p]);
+                    if (!dv || dv.id !== dst.pagar) return aviso('O empréstimo mudou: feche e abra a descarga de novo.', 'erro');
+                    if (dst.litros > dv.falta) return aviso(`${rotulosProdutos[p]}: o ${c.posto} deve só ${num(dv.falta)} L ao ${dst.posto}. Coloque ${num(dv.falta)} L para pagar e o resto em outra linha (empréstimo).`, 'erro');
+                }
                 ds.forEach((dst, i) => {
+                    const chave = i ? `${p}__${i + 1}` : p;
+                    if (dst.pagar) {   // paga a dívida: devolução no empréstimo que já existe
+                        devolucoes[chave] = { id: dst.pagar, litros: dst.litros };
+                        transferencias[chave] = { posto: dst.posto, litros: dst.litros, emprestimo: dst.pagar };
+                        return;
+                    }
                     const emp = dadosEmprestimo({ data: dia, origem: c.posto, destino: dst.posto, produto: PROD_EMPRESTIMO[p], volume: dst.litros });
                     // ids diferentes para cada empréstimo criado no mesmo instante
                     if (emprestimos[emp.id]) { emp.id = String(Number(emp.id) + i); emp.dados.timestamp = Number(emp.id); }
                     emprestimos[emp.id] = emp.dados;
-                    transferencias[i ? `${p}__${i + 1}` : p] = { posto: dst.posto, litros: dst.litros, emprestimo: emp.id };
+                    transferencias[chave] = { posto: dst.posto, litros: dst.litros, emprestimo: emp.id };
                 });
             } else completa = false;
         }
@@ -489,9 +517,9 @@ function abrirRecebimento(c) {
         if (!desc.lacres && !await confirmar('Lacres', 'Os lacres NÃO foram marcados como conferidos. Confirmar mesmo assim?', 'Confirmar')) return;
         await comEspera(e.submitter, async () => {
             try {
-                await registrarDescarga(c.posto, c, desc, completa ? 'recebida' : 'parcial', emprestimos);
+                await registrarDescarga(c.posto, c, desc, completa ? 'recebida' : 'parcial', emprestimos, devolucoes);
                 const partes = Object.entries(itens).filter(([, q]) => q > 0).map(([p, q]) => `${rotulosProdutos[p]} ${num(q)} L`);
-                const transf = Object.entries(transferencias).map(([p, t]) => `${num(t.litros)} L de ${rotulosProdutos[p]} para o ${t.posto} (empréstimo)`);
+                const transf = Object.entries(transferencias).map(([p, t]) => `${num(t.litros)} L de ${rotulosProdutos[produtoDaTransf(p)]} para o ${t.posto} (${devolucoes[p] ? 'pagando empréstimo' : 'empréstimo'})`);
                 registrarLog('carga', `Registrou descarga ${completa ? 'final' : 'parcial'} da carga ${c.numero ? 'NF ' + c.numero + ' ' : ''}em ${c.posto}: ${partes.join(', ') || 'nada aqui'}${transf.length ? '; ' + transf.join(', ') : ''}. Conferida por ${desc.responsavel}`);
                 aviso(completa ? 'Descarga registrada. Carga recebida!' : 'Descarga parcial registrada. O restante continua a caminho.');
                 fechar();
@@ -540,7 +568,7 @@ export function ativarCargas() {
         }
         const c = acharCarga(b.dataset.posto, b.dataset.id);
         if (!c) return;
-        if (b.dataset.carga === 'receber') abrirRecebimento(c);
+        if (b.dataset.carga === 'receber') { await garantirEmprestimos().catch(() => {}); abrirRecebimento(c); }
         if (b.dataset.carga === 'editar') abrirEdicao(c);
         if (b.dataset.carga === 'desfazer-ultima') {
             const [, d] = ultimaDescarga(c);

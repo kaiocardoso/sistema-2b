@@ -491,10 +491,26 @@ export async function gravarCarga(posto, carga) {
 }
 
 // Descarga (parcial ou completa). Se parte foi para outro posto, o empréstimo é gravado junto (tudo ou nada).
-export async function registrarDescarga(posto, carga, descarga, novoStatus, emprestimos = {}) {
+export async function registrarDescarga(posto, carga, descarga, novoStatus, emprestimos = {}, devolucoes = {}) {
     const base = `${CAMINHO.cargas}/${posto}/${carga.id}`;
     const id = push(ref(db, `${base}/descargas`)).key;
-    const mudancas = {
+    // restante que pagou um empréstimo: devolução no empréstimo (entra no fechamento de quem emprestou;
+    // não sai do posto da nota, porque o combustível foi direto do caminhão)
+    const devMud = {};
+    const [a, mm, d, h, mi] = [descarga.data.slice(0, 4), descarga.data.slice(5, 7), descarga.data.slice(8, 10), descarga.data.slice(11, 13), descarga.data.slice(14, 16)];
+    let ts = Math.min(new Date(+a, +mm - 1, +d, +h, +mi).getTime(), Date.now());
+    Object.entries(devolucoes).forEach(([chave, dv]) => {
+        const emp = estado.emprestimos[dv.id]; if (!emp) throw new Error('Empréstimo não encontrado');
+        while ((emp.devolucoes || {})[ts]) ts++;
+        const devolvido = (Number(emp.devolvido) || 0) + dv.litros;
+        devMud[`${CAMINHO.emprestimos}/${dv.id}`] = { ...emp, devolvido, devolucoes: { ...(emp.devolucoes || {}), [ts]: dv.litros }, status: devolvido >= Number(emp.volume) ? 'pago' : 'pendente',
+            atualizadoPor: `Pago com o restante da ${carga.numero ? 'NF ' + carga.numero : 'nota'} por ${responsavel()}`.slice(0, 200), atualizadoPorEmail: auth.currentUser.email };
+        const p = produtoDoEmprestimo(emp.produto);
+        if (p && configPostos[emp.origem]) devMud[`${CAMINHO.descargas}/${emp.origem}/emp_${dv.id}_${ts}`] = { data: descarga.data, itens: { [p]: dv.litros }, emprestimo: String(dv.id) };
+        descarga.transferencias[chave] = { ...descarga.transferencias[chave], devolucao: ts };
+        ts++;
+    });
+    const mudancas = { ...devMud,
         [`${base}/descargas/${id}`]: { ...descarga, em: serverTimestamp(), por: auth.currentUser.email, porNome: String(estado.perfil.nome).slice(0, 80) },
         [`${base}/status`]: novoStatus,
         ...entradasCaixa(posto, carga.id, { status: novoStatus, descargas: { [id]: descarga } })
@@ -503,11 +519,29 @@ export async function registrarDescarga(posto, carga, descarga, novoStatus, empr
     await update(ref(db), mudancas);
 }
 
+// Desfaz as transferências de uma descarga: apaga o empréstimo criado ou tira a devolução que pagou um empréstimo
+function desfazerTransferencias(transfs, m) {
+    const acum = {};
+    transfs.forEach(t => {
+        if (!t.emprestimo) return;
+        if (!t.devolucao) { m[`${CAMINHO.emprestimos}/${t.emprestimo}`] = null; return; }
+        const emp = acum[t.emprestimo] || estado.emprestimos[t.emprestimo]; if (!emp) return;
+        const litros = Number(emp.devolucoes?.[t.devolucao]) || 0;
+        const devolucoes = { ...(emp.devolucoes || {}) }; delete devolucoes[t.devolucao];
+        const devolvido = Math.max(0, (Number(emp.devolvido) || 0) - litros);
+        const novo = { ...emp, devolucoes, devolvido, status: devolvido >= Number(emp.volume) ? 'pago' : 'pendente', atualizadoPor: `Devolução desfeita (nota estornada) por ${responsavel()}`.slice(0, 200), atualizadoPorEmail: auth.currentUser.email };
+        if (!Object.keys(devolucoes).length) delete novo.devolucoes;
+        acum[t.emprestimo] = novo;
+        m[`${CAMINHO.emprestimos}/${t.emprestimo}`] = novo;
+        m[`${CAMINHO.descargas}/${emp.origem}/emp_${t.emprestimo}_${t.devolucao}`] = null;
+    });
+}
+
 // Estorno (administrador): a carga volta para "a caminho" e os empréstimos criados nas descargas são apagados
 export async function estornarRecebimento(posto, carga, motivo) {
     const { id, posto: _p, recebimento, descargas, ...resto } = carga;
     const mudancas = { [`${CAMINHO.cargas}/${posto}/${id}`]: { ...resto, status: 'a_caminho', editadoEm: serverTimestamp(), estorno: { em: serverTimestamp(), por: auth.currentUser.email, motivo: String(motivo).slice(0, 300) } }, ...trocaEntradas(posto, id, carga, null) };
-    Object.values(descargas || {}).forEach(d => Object.values(d.transferencias || {}).forEach(t => { if (t.emprestimo) mudancas[`${CAMINHO.emprestimos}/${t.emprestimo}`] = null; }));
+    desfazerTransferencias(Object.values(descargas || {}).flatMap(d => Object.values(d.transferencias || {})), mudancas);
     await update(ref(db), mudancas);
 }
 
@@ -572,7 +606,7 @@ export async function desfazerUltimaDescarga(posto, carga) {
     if (!resta) delete nova.descargas;
     else if (recebimento) nova.recebimento = recebimento;
     const m = { [`${CAMINHO.cargas}/${posto}/${id}`]: nova, ...trocaEntradas(posto, id, carga, { ...carga, ...nova }) };
-    Object.values(d.transferencias || {}).forEach(t => { if (t.emprestimo) m[`${CAMINHO.emprestimos}/${t.emprestimo}`] = null; });
+    desfazerTransferencias(Object.values(d.transferencias || {}), m);
     await update(ref(db), m);
     return d;
 }
