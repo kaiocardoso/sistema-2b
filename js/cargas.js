@@ -427,7 +427,7 @@ function abrirRecebimento(c) {
         const dv = d.posto ? dividaCom(c.posto, d.posto, PROD_EMPRESTIMO[p]) : null;
         lab.classList.toggle('oculto', !dv);
         d.el.dataset.divida = dv ? dv.id : '';
-        if (dv) lab.querySelector('span').textContent = `Pagar o empréstimo que o ${c.posto} deve ao ${d.posto} (faltam ${num(dv.falta)} L, de ${dataBR(dv.e.data)}${aReceber(dv.e) ? ', chegada ainda não confirmada' : ''}) em vez de criar outro`;
+        if (dv) lab.querySelector('span').textContent = `Pagar o empréstimo que o ${c.posto} deve ao ${d.posto} (faltam ${num(dv.falta)} L, de ${dataBR(dv.e.data)}${aReceber(dv.e) ? ', chegada ainda não confirmada' : ''})${d.litros > dv.falta ? `: ${num(dv.falta)} L pagam a dívida e ${num(d.litros - dv.falta)} L viram empréstimo novo` : ' em vez de criar outro'}`;
     });
     const atualizarResto = (e) => prods.forEach(p => {
         const q = Math.max(0, Math.round(Number(fundo.querySelector(`[data-qtd="${p}"]`).value || 0)));
@@ -492,20 +492,23 @@ function abrirRecebimento(c) {
                 for (const dst of ds) if (dst.pagar) {
                     const dv = dividaCom(c.posto, dst.posto, PROD_EMPRESTIMO[p]);
                     if (!dv || dv.id !== dst.pagar) return aviso('O empréstimo mudou: feche e abra a descarga de novo.', 'erro');
-                    if (dst.litros > dv.falta) return aviso(`${rotulosProdutos[p]}: o ${c.posto} deve só ${num(dv.falta)} L ao ${dst.posto}. Coloque ${num(dv.falta)} L para pagar e o resto em outra linha (empréstimo).`, 'erro');
+                    dst.falta = dv.falta;   // mandou mais do que devia: paga a dívida e o que passar vira empréstimo novo
                 }
                 ds.forEach((dst, i) => {
                     const chave = i ? `${p}__${i + 1}` : p;
+                    let litrosEmp = dst.litros, chaveEmp = chave;
                     if (dst.pagar) {   // paga a dívida: devolução no empréstimo que já existe
-                        devolucoes[chave] = { id: dst.pagar, litros: dst.litros };
-                        transferencias[chave] = { posto: dst.posto, litros: dst.litros, emprestimo: dst.pagar };
-                        return;
+                        const paga = Math.min(dst.litros, dst.falta);
+                        devolucoes[chave] = { id: dst.pagar, litros: paga };
+                        transferencias[chave] = { posto: dst.posto, litros: paga, emprestimo: dst.pagar };
+                        litrosEmp = dst.litros - paga; chaveEmp = `${p}__${i + 1}e`;
+                        if (litrosEmp <= 0) return;
                     }
-                    const emp = dadosEmprestimo({ data: dia, origem: c.posto, destino: dst.posto, produto: PROD_EMPRESTIMO[p], volume: dst.litros });
+                    const emp = dadosEmprestimo({ data: dia, origem: c.posto, destino: dst.posto, produto: PROD_EMPRESTIMO[p], volume: litrosEmp });
                     // ids diferentes para cada empréstimo criado no mesmo instante
                     if (emprestimos[emp.id]) { emp.id = String(Number(emp.id) + i); emp.dados.timestamp = Number(emp.id); }
                     emprestimos[emp.id] = emp.dados;
-                    transferencias[chave] = { posto: dst.posto, litros: dst.litros, emprestimo: emp.id };
+                    transferencias[chaveEmp] = { posto: dst.posto, litros: litrosEmp, emprestimo: emp.id };
                 });
             } else completa = false;
         }
